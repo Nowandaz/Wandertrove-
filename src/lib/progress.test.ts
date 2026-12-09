@@ -1,9 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { fitWithin, validatePhotoFile } from './photos'
 import { routeProgress } from './progress'
 import type { MapPoint } from './route'
 import { dateOfDay, formatRange } from './dates'
 import { tripDays } from './schemas'
+
+// The photo helpers live next to the upload code, which needs a database connection these tests do not have.
+vi.mock('./supabase', () => ({ supabase: {} }))
 
 const point = (pin: string, lat: number, lng: number): MapPoint => ({ pin, kind: 'stop', label: `${pin}. Place`, lat, lng })
 

@@ -8,6 +8,9 @@ import { TripForm } from './TripForm'
 // The real one calls OpenStreetMap over the network.
 vi.mock('../lib/geocode', async (original) => ({ ...(await original<typeof import('../lib/geocode')>()), findPlace: vi.fn() }))
 
+// Uploading pictures needs a database connection these tests do not have.
+vi.mock('../lib/supabase', () => ({ supabase: {} }))
+
 // The real map draws with Leaflet, which needs a real browser.
 vi.mock('./StopMap', () => ({ default: ({ stops }: { stops: { pin: string }[] }) => <div data-testid="route-map">{stops.map((s) => s.pin).join(' ')}</div> }))
 
