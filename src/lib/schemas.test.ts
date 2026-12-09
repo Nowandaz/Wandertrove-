@@ -27,6 +27,8 @@ describe('loginSchema', () => {
   })
 })
 
+const DETAILS = { stopDate: '', notes: '', url: '' }
+
 describe('tripSchema', () => {
   const trip = {
     name: 'Laikipia loop',
@@ -35,7 +37,7 @@ describe('tripSchema', () => {
     endDate: '2027-01-12',
     notes: '',
     isPublic: false,
-    stops: [{ name: 'Naivasha', type: 'food' as const, lat: null, lng: null }],
+    stops: [{ name: 'Naivasha', type: 'food' as const, lat: null, lng: null, ...DETAILS }],
   }
   it('accepts a valid trip, with or without stops', () => {
     expect(tripSchema.safeParse(trip).success).toBe(true)
@@ -51,14 +53,14 @@ describe('tripSchema', () => {
   })
   it('rejects blank names and unknown stop types', () => {
     expect(tripSchema.safeParse({ ...trip, name: '   ' }).success).toBe(false)
-    expect(tripSchema.safeParse({ ...trip, stops: [{ name: 'x', type: 'nope', lat: null, lng: null }] }).success).toBe(false)
-    expect(tripSchema.safeParse({ ...trip, stops: [{ name: ' ', type: 'food', lat: null, lng: null }] }).success).toBe(false)
+    expect(tripSchema.safeParse({ ...trip, stops: [{ name: 'x', type: 'nope', lat: null, lng: null, ...DETAILS }] }).success).toBe(false)
+    expect(tripSchema.safeParse({ ...trip, stops: [{ name: ' ', type: 'food', lat: null, lng: null, ...DETAILS }] }).success).toBe(false)
   })
 })
 
 describe('tripSchema stop positions', () => {
   const base = { name: 'T', location: 'L', startDate: '2027-01-10', endDate: '2027-01-12', notes: '', isPublic: false }
-  const stop = (lat: number | null, lng: number | null) => ({ ...base, stops: [{ name: 'Naivasha', type: 'food' as const, lat, lng }] })
+  const stop = (lat: number | null, lng: number | null) => ({ ...base, stops: [{ name: 'Naivasha', type: 'food' as const, lat, lng, ...DETAILS }] })
   it('accepts a stop with a map position', () => {
     expect(tripSchema.safeParse(stop(-0.717, 36.431)).success).toBe(true)
   })
@@ -69,9 +71,30 @@ describe('tripSchema stop positions', () => {
     expect(tripSchema.safeParse(stop(null, 1)).success).toBe(false)
   })
   it('limits a trip to 50 stops', () => {
-    const many = (n: number) => ({ ...base, stops: Array.from({ length: n }, (_, i) => ({ name: `Stop ${i}`, type: 'other' as const, lat: null, lng: null })) })
+    const many = (n: number) => ({ ...base, stops: Array.from({ length: n }, (_, i) => ({ name: `Stop ${i}`, type: 'other' as const, lat: null, lng: null, ...DETAILS })) })
     expect(tripSchema.safeParse(many(MAX_STOPS)).success).toBe(true)
     expect(tripSchema.safeParse(many(MAX_STOPS + 1)).success).toBe(false)
+  })
+})
+
+describe('tripSchema stop details', () => {
+  const base = { name: 'T', location: 'L', startDate: '2027-01-10', endDate: '2027-01-12', notes: '', isPublic: false }
+  const withStop = (details: Partial<typeof DETAILS>) => ({ ...base, stops: [{ name: 'Naivasha', type: 'food' as const, lat: null, lng: null, ...DETAILS, ...details }] })
+  it('accepts a day during the trip, a note and a link', () => {
+    expect(tripSchema.safeParse(withStop({ stopDate: '2027-01-11', notes: 'Lunch', url: 'https://example.com/menu' })).success).toBe(true)
+  })
+  it('rejects a day outside the trip, and points at the right field', () => {
+    const r = tripSchema.safeParse(withStop({ stopDate: '2027-01-13' }))
+    expect(r.success).toBe(false)
+    expect(r.error?.issues[0].path).toEqual(['stops', 0, 'stopDate'])
+  })
+  it('only accepts http(s) links', () => {
+    for (const url of ['javascript:alert(1)', 'example.com', 'ftp://example.com', 'https://has space.com']) {
+      expect(tripSchema.safeParse(withStop({ url })).success).toBe(false)
+    }
+  })
+  it('limits the note length', () => {
+    expect(tripSchema.safeParse(withStop({ notes: 'x'.repeat(1001) })).success).toBe(false)
   })
 })
 

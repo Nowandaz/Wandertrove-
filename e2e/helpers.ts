@@ -40,6 +40,12 @@ export async function logOut(page: Page) {
   await expect(page).toHaveURL(/\/login$/)
 }
 
+/** A date some days from today, as "2027-01-10". Trips default to the future so they show under "Upcoming". */
+export function daysFromNow(days: number): string {
+  const d = new Date(Date.now() + days * 24 * 60 * 60 * 1000)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 export interface TripInput {
   name: string
   location: string
@@ -53,8 +59,8 @@ export interface TripInput {
 export async function fillTripForm(page: Page, t: TripInput) {
   await page.getByLabel('Trip name').fill(t.name)
   await page.getByLabel('Location', { exact: true }).fill(t.location)
-  await page.getByLabel('Start date').fill(t.start ?? '2027-01-10')
-  await page.getByLabel('End date').fill(t.end ?? '2027-01-12')
+  await page.getByLabel('Start date').fill(t.start ?? daysFromNow(30))
+  await page.getByLabel('End date').fill(t.end ?? daysFromNow(32))
   if (t.notes) await page.getByLabel('Notes').fill(t.notes)
   const stops = t.stops ?? []
   for (const [i, stop] of stops.entries()) {
@@ -80,8 +86,8 @@ export function tripIdFromUrl(page: Page): string {
 
 /** The names of the stops on a trip page, in the order shown. */
 export async function stopNames(page: Page): Promise<string[]> {
-  const items = await page.locator('ol li').allTextContents()
-  return items.map((t) => t.replace(/^\d+\.\s*/, '').replace(/\s*\(.*\)\s*$/, '').trim())
+  const names = await page.locator('ol li [data-stop-name]').allTextContents()
+  return names.map((t) => t.trim())
 }
 
 /** Reads the signed-in user's access token from the browser, for tests that call the API directly. */

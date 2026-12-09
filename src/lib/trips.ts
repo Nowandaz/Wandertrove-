@@ -1,21 +1,75 @@
 import { isUuid } from './ids'
-import { supabase } from './supabase'
-import { escapeLike, pageRange } from './search'
+import { PAGE_SIZE, pageRange, type Sort } from './search'
 import type { TripFormValues } from './schemas'
+import { supabase } from './supabase'
+import type { StopType } from './database.types'
 
-const TRIP_SELECT = '*, locations(name), profiles(username, display_name), stop_points(id, position, name, type, lat, lng)'
+const STOP_COLUMNS = 'id, position, name, type, lat, lng, stop_date, notes, url'
+const TRIP_SELECT = `*, locations(name), profiles(username, display_name), stop_points(${STOP_COLUMNS})`
 
-export async function listMyTrips(userId: string) {
-  const { data, error } = await supabase
-    .from('trips')
-    .select('id, name, start_date, end_date, is_public, locations(name)')
-    .eq('user_id', userId)
-    .order('start_date', { ascending: false })
-  if (error) throw error
-  return data
+export interface TripStop {
+  id: number
+  position: number
+  name: string
+  type: StopType
+  lat: number | null
+  lng: number | null
+  stop_date: string | null
+  notes: string | null
+  url: string | null
 }
 
-export async function getTrip(id: string) {
+/** A trip with everything needed to show it. Both getTrip and getSharedTrip return this shape. */
+export interface TripDetail {
+  id: string
+  user_id: string
+  name: string
+  start_date: string
+  end_date: string
+  notes: string | null
+  is_public: boolean
+  updated_at: string
+  locations: { name: string } | null
+  profiles: { username: string; display_name: string } | null
+  stop_points: TripStop[]
+}
+
+/** Thrown when a save is refused because the trip changed since it was opened. */
+export class TripChangedError extends Error {
+  constructor() {
+    super('This trip was changed somewhere else since you opened it.')
+    this.name = 'TripChangedError'
+  }
+}
+
+export type TripsTab = 'upcoming' | 'past'
+
+/** One page of the signed-in user's trips. Upcoming = not finished yet, soonest first; past = most recent first. */
+export async function listMyTrips({ userId, tab, page, today }: { userId: string; tab: TripsTab; page: number; today: string }) {
+  const [from, to] = pageRange(page)
+  let q = supabase
+    .from('trips')
+    .select('id, name, start_date, end_date, is_public, locations(name)', { count: 'exact' })
+    .eq('user_id', userId)
+  q = tab === 'upcoming' ? q.gte('end_date', today).order('start_date', { ascending: true }) : q.lt('end_date', today).order('start_date', { ascending: false })
+  const { data, error, count } = await q.order('created_at', { ascending: false }).range(from, to)
+  if (error) throw error
+  return { trips: data, count: count ?? 0 }
+}
+
+/** How many trips are in each tab, for the tab labels and the "no trips at all" message. */
+export async function countMyTrips(userId: string, today: string) {
+  const count = async (tab: TripsTab) => {
+    const q = supabase.from('trips').select('id', { count: 'exact', head: true }).eq('user_id', userId)
+    const { count, error } = await (tab === 'upcoming' ? q.gte('end_date', today) : q.lt('end_date', today))
+    if (error) throw error
+    return count ?? 0
+  }
+  const [upcoming, past] = await Promise.all([count('upcoming'), count('past')])
+  return { upcoming, past }
+}
+
+export async function getTrip(id: string): Promise<TripDetail | null> {
   // A malformed id in the address bar is simply "not found", not a database error.
   if (!isUuid(id)) return null
   const { data, error } = await supabase.from('trips').select(TRIP_SELECT).eq('id', id).maybeSingle()
@@ -23,8 +77,6 @@ export async function getTrip(id: string) {
   if (!data) return null
   return { ...data, stop_points: [...data.stop_points].sort((a, b) => a.position - b.position) }
 }
-
-export type TripDetail = NonNullable<Awaited<ReturnType<typeof getTrip>>>
 
 function toRpcArgs(v: TripFormValues) {
   return {
@@ -34,7 +86,15 @@ function toRpcArgs(v: TripFormValues) {
     p_end: v.endDate,
     p_notes: v.notes.trim() || null,
     p_is_public: v.isPublic,
-    p_stops: v.stops.map((s) => ({ name: s.name.trim(), type: s.type, lat: s.lat, lng: s.lng })),
+    p_stops: v.stops.map((s) => ({
+      name: s.name.trim(),
+      type: s.type,
+      lat: s.lat,
+      lng: s.lng,
+      stop_date: s.stopDate || null,
+      notes: s.notes.trim() || null,
+      url: s.url.trim() || null,
+    })),
   }
 }
 
@@ -44,9 +104,13 @@ export async function createTrip(values: TripFormValues): Promise<string> {
   return data
 }
 
-export async function updateTrip(id: string, values: TripFormValues): Promise<void> {
-  const { error } = await supabase.rpc('update_trip', { p_trip_id: id, ...toRpcArgs(values) })
-  if (error) throw error
+/** expectedUpdatedAt is the trip's updated_at when the form was opened; the save is refused if it has moved on. */
+export async function updateTrip(id: string, values: TripFormValues, expectedUpdatedAt?: string): Promise<void> {
+  const { error } = await supabase.rpc('update_trip', { p_trip_id: id, ...toRpcArgs(values), p_expected_updated_at: expectedUpdatedAt ?? null })
+  if (error) {
+    if (error.code === 'WT409') throw new TripChangedError()
+    throw error
+  }
 }
 
 export async function deleteTrip(id: string): Promise<void> {
@@ -62,7 +126,15 @@ export function tripToFormValues(t: TripDetail): TripFormValues {
     endDate: t.end_date,
     notes: t.notes ?? '',
     isPublic: t.is_public,
-    stops: t.stop_points.map((s) => ({ name: s.name, type: s.type, lat: s.lat, lng: s.lng })),
+    stops: t.stop_points.map((s) => ({
+      name: s.name,
+      type: s.type,
+      lat: s.lat,
+      lng: s.lng,
+      stopDate: s.stop_date ?? '',
+      notes: s.notes ?? '',
+      url: s.url ?? '',
+    })),
   }
 }
 
@@ -71,15 +143,71 @@ export async function setTripPublic(id: string, isPublic: boolean): Promise<void
   if (error) throw error
 }
 
-export async function listPublicTrips({ query, page }: { query: string; page: number }) {
-  const [from, to] = pageRange(page)
-  let q = supabase
-    .from('trips')
-    .select('id, name, start_date, end_date, locations!inner(name), profiles(username, display_name, avatar_url)', { count: 'exact' })
-    .eq('is_public', true) // without this, a logged-in user would also see their own private trips
-  const term = query.trim()
-  if (term) q = q.ilike('locations.name', `%${escapeLike(term)}%`)
-  const { data, error, count } = await q.order('created_at', { ascending: false }).range(from, to)
+export interface PublicTripSearch {
+  query?: string
+  page?: number
+  sort?: Sort
+  from?: string | null
+  to?: string | null
+  /** Only trips by this person. */
+  username?: string | null
+}
+
+/** Public trips matching a search of trip names, locations and stop names. */
+export async function listPublicTrips({ query = '', page = 1, sort = 'newest', from = null, to = null, username = null }: PublicTripSearch) {
+  const [offset] = pageRange(page)
+  const { data, error } = await supabase.rpc('search_public_trips', {
+    p_query: query.trim(),
+    p_sort: sort,
+    p_from: from,
+    p_to: to,
+    p_username: username,
+    p_limit: PAGE_SIZE,
+    p_offset: offset,
+  })
   if (error) throw error
-  return { trips: data, count: count ?? 0 }
+  // The total comes back on every row. A page past the end has no rows, so the total is unknown there.
+  return { trips: data, count: data.length ? Number(data[0].total_count) : 0 }
+}
+
+export type PublicTrip = Awaited<ReturnType<typeof listPublicTrips>>['trips'][number]
+
+/** Saves a private copy of a trip into the signed-in user's list and returns the new trip's id. */
+export async function copyTrip(id: string, shareToken?: string): Promise<string> {
+  const { data, error } = await supabase.rpc('copy_trip', { p_trip_id: id, p_share_token: shareToken ?? null })
+  if (error) throw error
+  return data
+}
+
+// ---------- Share by link ----------
+
+/** The owner's share token for a trip, or null if link sharing is off. */
+export async function getShareToken(tripId: string): Promise<string | null> {
+  const { data, error } = await supabase.from('trip_shares').select('token').eq('trip_id', tripId).maybeSingle()
+  if (error) throw error
+  return data?.token ?? null
+}
+
+export async function enableShareLink(tripId: string): Promise<string> {
+  const { data, error } = await supabase.from('trip_shares').insert({ trip_id: tripId }).select('token').single()
+  if (error) throw error
+  return data.token
+}
+
+/** Turns the link off. Turning it on again later makes a new link; the old one stays dead. */
+export async function disableShareLink(tripId: string): Promise<void> {
+  const { error } = await supabase.from('trip_shares').delete().eq('trip_id', tripId)
+  if (error) throw error
+}
+
+export function shareUrl(token: string): string {
+  return `${window.location.origin}/s/${token}`
+}
+
+/** Opens a trip from its share link. Null if the link is wrong or has been turned off. */
+export async function getSharedTrip(token: string): Promise<TripDetail | null> {
+  if (!isUuid(token)) return null
+  const { data, error } = await supabase.rpc('get_shared_trip', { p_token: token })
+  if (error) throw error
+  return (data as TripDetail | null) ?? null
 }

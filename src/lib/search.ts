@@ -19,3 +19,16 @@ export function parsePage(value: string | null): number {
   const n = Number(value)
   return Number.isInteger(n) && n >= 1 ? n : 1
 }
+
+export const SORTS = ['newest', 'soonest', 'latest'] as const
+export type Sort = (typeof SORTS)[number]
+export const SORT_LABELS: Record<Sort, string> = {
+  newest: 'Recently shared',
+  soonest: 'Starting soonest',
+  latest: 'Starting latest',
+}
+
+/** Read a sort order from a URL parameter; anything unknown becomes the default. */
+export function parseSort(value: string | null): Sort {
+  return (SORTS as readonly string[]).includes(value ?? '') ? (value as Sort) : 'newest'
+}

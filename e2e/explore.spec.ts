@@ -15,7 +15,7 @@ test('public trips appear on Explore and can be searched by location', async ({ 
 
   // A visitor who is not logged in can browse and search.
   await visitor.goto('/explore')
-  await visitor.getByLabel('Search by location').fill(place)
+  await visitor.getByLabel('Search trips, places and stops').fill(place)
   await visitor.getByRole('button', { name: 'Search' }).click()
   await expect(visitor).toHaveURL(/q=/)
   await expect(visitor.getByRole('link', { name: new RegExp(publicName) })).toBeVisible()
@@ -23,12 +23,12 @@ test('public trips appear on Explore and can be searched by location', async ({ 
   await expect(visitor.getByText(privateName)).toHaveCount(0)
 
   // Search is case-insensitive and matches part of a name.
-  await visitor.getByLabel('Search by location').fill(place.toUpperCase().slice(0, 12))
+  await visitor.getByLabel('Search trips, places and stops').fill(place.toUpperCase().slice(0, 12))
   await visitor.getByRole('button', { name: 'Search' }).click()
   await expect(visitor.getByRole('link', { name: new RegExp(publicName) })).toBeVisible()
 
   // No match, and wildcards are not special.
-  await visitor.getByLabel('Search by location').fill('%')
+  await visitor.getByLabel('Search trips, places and stops').fill('%')
   await visitor.getByRole('button', { name: 'Search' }).click()
   await expect(visitor.getByText(/No public trips found/)).toBeVisible()
 

@@ -47,6 +47,11 @@ export function LoginPage() {
         </button>
       </form>
       <p className="mt-4 text-sm">
+        <Link to="/forgot-password" className="link">
+          Forgot your password?
+        </Link>
+      </p>
+      <p className="mt-2 text-sm">
         New here?{' '}
         <Link to="/signup" className="link">
           Create an account

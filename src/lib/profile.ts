@@ -1,8 +1,35 @@
 import { resizeToWebp } from './avatar'
+import { escapeLike } from './search'
 import { supabase } from './supabase'
 
+const avatarPath = (userId: string) => `${userId}/avatar.webp`
+
+/**
+ * The link to someone's profile picture, or null if they have none. Pictures always live in our own
+ * storage at a fixed place, so a profile can never make other people's browsers load an outside site.
+ */
+export function avatarUrl(userId: string, updatedAt: string | null | undefined): string | null {
+  if (!updatedAt) return null
+  const { data } = supabase.storage.from('avatars').getPublicUrl(avatarPath(userId))
+  // The file name never changes, so add a version to make browsers fetch a new picture.
+  return `${data.publicUrl}?v=${new Date(updatedAt).getTime() || 1}`
+}
+
 export async function getProfile(userId: string) {
-  const { data, error } = await supabase.from('profiles').select('id, username, display_name, avatar_url').eq('id', userId).single()
+  const { data, error } = await supabase.from('profiles').select('id, username, display_name, avatar_updated_at').eq('id', userId).single()
+  if (error) throw error
+  return data
+}
+
+/** Looks a person up by username, ignoring case. Null if there is nobody by that name. */
+export async function getProfileByUsername(username: string) {
+  if (!/^[A-Za-z0-9_]{3,30}$/.test(username)) return null
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, username, display_name, avatar_updated_at, created_at')
+    .ilike('username', escapeLike(username))
+    .limit(1)
+    .maybeSingle()
   if (error) throw error
   return data
 }
@@ -18,22 +45,27 @@ export async function updateProfile(userId: string, values: { username: string; 
   }
 }
 
-export async function uploadAvatar(userId: string, file: File): Promise<string> {
+export async function uploadAvatar(userId: string, file: File): Promise<void> {
   const blob = await resizeToWebp(file)
-  const path = `${userId}/avatar.webp`
-  const { error } = await supabase.storage.from('avatars').upload(path, blob, { upsert: true, contentType: 'image/webp' })
+  const { error } = await supabase.storage.from('avatars').upload(avatarPath(userId), blob, { upsert: true, contentType: 'image/webp' })
   if (error) throw error
-  const { data } = supabase.storage.from('avatars').getPublicUrl(path)
-  // The file name never changes, so add a version to the link to make browsers fetch the new picture.
-  const url = `${data.publicUrl}?v=${Date.now()}`
-  const { error: updateError } = await supabase.from('profiles').update({ avatar_url: url }).eq('id', userId)
+  const { error: updateError } = await supabase.from('profiles').update({ avatar_updated_at: new Date().toISOString() }).eq('id', userId)
   if (updateError) throw updateError
-  return url
 }
 
 export async function removeAvatar(userId: string) {
-  const { error } = await supabase.storage.from('avatars').remove([`${userId}/avatar.webp`])
+  const { error } = await supabase.storage.from('avatars').remove([avatarPath(userId)])
   if (error) throw error
-  const { error: updateError } = await supabase.from('profiles').update({ avatar_url: null }).eq('id', userId)
+  const { error: updateError } = await supabase.from('profiles').update({ avatar_updated_at: null }).eq('id', userId)
   if (updateError) throw updateError
+}
+
+/** Permanently deletes the signed-in user's account and everything they made, then signs out. */
+export async function deleteAccount(userId: string) {
+  // Best effort: the picture is removed first because it cannot be reached once the account is gone.
+  await supabase.storage.from('avatars').remove([avatarPath(userId)])
+  const { error } = await supabase.rpc('delete_account')
+  if (error) throw error
+  // The account no longer exists, so only this browser's copy of the session needs clearing.
+  await supabase.auth.signOut({ scope: 'local' })
 }

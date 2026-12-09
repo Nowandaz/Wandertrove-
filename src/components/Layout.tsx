@@ -1,8 +1,10 @@
-import { useEffect, useRef } from 'react'
+import { Suspense, useEffect, useRef } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
 import { supabase } from '../lib/supabase'
 import { ErrorBoundary } from './ErrorBoundary'
+import { OfflineBanner } from './OfflineBanner'
+import { Spinner } from './Spinner'
 
 const navLink = 'inline-flex min-h-11 items-center rounded px-2 hover:underline aria-[current=page]:font-semibold aria-[current=page]:underline sm:min-h-0'
 const navButton = 'inline-flex min-h-11 cursor-pointer items-center rounded border border-white/70 px-3 hover:bg-white/10 sm:min-h-9'
@@ -68,10 +70,13 @@ export function Layout() {
           </div>
         </nav>
       </header>
+      <OfflineBanner />
       <main id="main" ref={main} tabIndex={-1} className="mx-auto max-w-3xl p-4 pb-12 outline-none">
         {/* The key gives every page a fresh boundary, so leaving a crashed page clears the error. */}
         <ErrorBoundary key={pathname}>
-          <Outlet />
+          <Suspense fallback={<Spinner />}>
+            <Outlet />
+          </Suspense>
         </ErrorBoundary>
       </main>
     </>

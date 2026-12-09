@@ -63,15 +63,4 @@ select pg_temp.expect('coordinates of a public trip are readable', (select count
 with u as (update public.stop_points set lat = 1, lng = 1 returning 1)
 select pg_temp.expect('others cannot move the pins', (select count(*) from u) = 0);
 
--- local avatar links are accepted, other plain-http links are not
-reset role;
-update public.profiles set avatar_url = 'http://127.0.0.1:54321/storage/v1/object/public/avatars/x/avatar.webp' where username = 'amy';
-select pg_temp.expect('local http avatar link accepted', (select avatar_url is not null from public.profiles where username = 'amy'));
-savepoint a0;
-do $$ begin
-  update public.profiles set avatar_url = 'http://example.com/a.webp' where username = 'amy';
-  raise notice 'FAIL : remote http avatar link accepted';
-exception when check_violation then raise notice 'PASS : remote http avatar link rejected'; end $$;
-rollback to a0;
-
 rollback;
