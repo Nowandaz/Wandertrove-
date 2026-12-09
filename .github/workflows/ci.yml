@@ -34,7 +34,7 @@ jobs:
       - run: npm ci
 
       # A throwaway Supabase running in Docker. It applies supabase/migrations/ on start.
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         with:
           version: latest
       - run: supabase start
