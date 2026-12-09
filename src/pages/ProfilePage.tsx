@@ -10,10 +10,12 @@ import { validateAvatarFile } from '../lib/avatar'
 import { getProfile, removeAvatar, updateProfile, uploadAvatar } from '../lib/profile'
 import { passwordSchema, profileSchema, type PasswordValues, type ProfileValues } from '../lib/schemas'
 import { supabase } from '../lib/supabase'
+import { usePageTitle } from '../lib/usePageTitle'
 
 export function ProfilePage() {
   const { user } = useAuth()
   const userId = user!.id
+  usePageTitle('Profile')
   const { data: profile, isPending, error } = useQuery({ queryKey: ['profile', userId], queryFn: () => getProfile(userId) })
 
   if (isPending) return <Spinner />
@@ -64,13 +66,13 @@ function AvatarSection({ userId, name, url }: { userId: string; name: string; ur
         <h2 id="avatar-h" className="font-semibold">
           Profile picture
         </h2>
-        <div className="mt-2 flex gap-2">
-          <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" id="avatar-file" onChange={(e) => onPick(e.target.files?.[0])} />
-          <label htmlFor="avatar-file" className="cursor-pointer rounded border border-stone-400 bg-white px-3 py-1 text-sm hover:border-amber-700">
+        <div className="mt-2 flex flex-wrap gap-2">
+          <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="peer sr-only" id="avatar-file" disabled={busy} onChange={(e) => onPick(e.target.files?.[0])} />
+          <label htmlFor="avatar-file" className="btn btn-sm btn-secondary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-amber-700">
             {busy ? 'Working...' : 'Choose picture'}
           </label>
           {url && (
-            <button type="button" disabled={busy} onClick={() => run(() => removeAvatar(userId), 'Picture removed.')} className="rounded border border-red-300 px-3 py-1 text-sm text-red-700 disabled:opacity-60">
+            <button type="button" disabled={busy} onClick={() => run(() => removeAvatar(userId), 'Picture removed.')} className="btn btn-sm btn-danger">
               Remove
             </button>
           )}
@@ -110,15 +112,15 @@ function DetailsForm({ userId, email, initial }: { userId: string; email?: strin
       <h2 id="details-h" className="font-semibold">
         Your details
       </h2>
-      <Field label="Name" error={errors.displayName} {...register('displayName')} />
-      <Field label="Username" error={errors.username} {...register('username')} />
-      <p className="text-sm text-stone-600">Email: {email} (only you can see this)</p>
+      <Field label="Name" autoComplete="name" error={errors.displayName} {...register('displayName')} />
+      <Field label="Username" autoComplete="username" autoCapitalize="none" spellCheck={false} error={errors.username} {...register('username')} />
+      <p className="text-sm break-words text-stone-600">Email: {email} (only you can see this)</p>
       {message && (
         <p role={message.ok ? 'status' : 'alert'} className={`text-sm ${message.ok ? 'text-green-800' : 'text-red-700'}`}>
           {message.text}
         </p>
       )}
-      <button disabled={isSubmitting} className="rounded bg-amber-800 px-4 py-2 text-white hover:bg-amber-900 disabled:opacity-60">
+      <button disabled={isSubmitting} className="btn btn-primary">
         {isSubmitting ? 'Saving...' : 'Save details'}
       </button>
     </form>
@@ -154,7 +156,7 @@ function PasswordForm() {
           {message.text}
         </p>
       )}
-      <button disabled={isSubmitting} className="rounded bg-amber-800 px-4 py-2 text-white hover:bg-amber-900 disabled:opacity-60">
+      <button disabled={isSubmitting} className="btn btn-primary">
         {isSubmitting ? 'Changing...' : 'Change password'}
       </button>
     </form>

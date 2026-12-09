@@ -4,9 +4,11 @@ import { useAuth } from '../auth/useAuth'
 import { Spinner } from '../components/Spinner'
 import { formatRange } from '../lib/dates'
 import { listMyTrips } from '../lib/trips'
+import { usePageTitle } from '../lib/usePageTitle'
 
 export function TripsPage() {
   const { user } = useAuth()
+  usePageTitle('My trips')
   const { data: trips, isPending, error } = useQuery({
     queryKey: ['trips', user?.id],
     queryFn: () => listMyTrips(user!.id),
@@ -15,9 +17,9 @@ export function TripsPage() {
 
   return (
     <div>
-      <div className="mb-4 flex items-center justify-between">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold">My trips</h1>
-        <Link to="/trips/new" className="rounded bg-amber-800 px-3 py-2 text-white hover:bg-amber-900">
+        <Link to="/trips/new" className="btn btn-primary">
           Add trip
         </Link>
       </div>
@@ -29,17 +31,17 @@ export function TripsPage() {
         </p>
       )}
       {trips?.length === 0 && (
-        <p className="rounded border border-dashed border-stone-400 p-6 text-center text-stone-600">
+        <p className="empty">
           No trips yet. Plan your first one with &ldquo;Add trip&rdquo;.
         </p>
       )}
       <ul className="space-y-3">
         {trips?.map((t) => (
           <li key={t.id}>
-            <Link to={`/trips/${t.id}`} className="block rounded border border-stone-300 bg-white p-4 hover:border-amber-700">
+            <Link to={`/trips/${t.id}`} className="card block p-4 hover:border-amber-700">
               <div className="flex items-start justify-between gap-2">
-                <h2 className="font-semibold">{t.name}</h2>
-                {t.is_public && <span className="rounded bg-green-100 px-2 py-0.5 text-xs text-green-800">Public</span>}
+                <h2 className="font-semibold break-words">{t.name}</h2>
+                {t.is_public && <span className="badge-public">Public</span>}
               </div>
               <p className="text-sm text-stone-600">
                 {t.locations?.name} &middot; {formatRange(t.start_date, t.end_date)}

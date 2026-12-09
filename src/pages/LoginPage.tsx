@@ -5,8 +5,10 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Field } from '../components/Field'
 import { supabase } from '../lib/supabase'
 import { loginSchema, type LoginValues } from '../lib/schemas'
+import { usePageTitle } from '../lib/usePageTitle'
 
 export function LoginPage() {
+  usePageTitle('Log in')
   const navigate = useNavigate()
   const location = useLocation()
   const from = (location.state as { from?: string } | null)?.from ?? '/trips'
@@ -40,13 +42,13 @@ export function LoginPage() {
             {formError}
           </p>
         )}
-        <button disabled={isSubmitting} className="w-full rounded bg-amber-800 py-2 font-medium text-white hover:bg-amber-900 disabled:opacity-60">
+        <button disabled={isSubmitting} className="btn btn-primary w-full">
           {isSubmitting ? 'Logging in...' : 'Log in'}
         </button>
       </form>
       <p className="mt-4 text-sm">
         New here?{' '}
-        <Link to="/signup" className="text-amber-800 underline">
+        <Link to="/signup" className="link">
           Create an account
         </Link>
       </p>

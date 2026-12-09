@@ -6,6 +6,7 @@ import { Spinner } from '../components/Spinner'
 import { TripForm } from '../components/TripForm'
 import type { TripFormValues } from '../lib/schemas'
 import { getTrip, tripToFormValues, updateTrip } from '../lib/trips'
+import { usePageTitle } from '../lib/usePageTitle'
 import { NotFoundPage } from './NotFoundPage'
 
 export function EditTripPage() {
@@ -15,6 +16,8 @@ export function EditTripPage() {
   const queryClient = useQueryClient()
   const [error, setError] = useState<string | null>(null)
   const { data: trip, isPending, error: loadError } = useQuery({ queryKey: ['trip', id], queryFn: () => getTrip(id) })
+
+  usePageTitle(trip ? `Edit ${trip.name}` : 'Edit trip')
 
   if (isPending) return <Spinner />
   if (loadError) return <p role="alert" className="text-red-700">Could not load the trip: {loadError.message}</p>
@@ -27,6 +30,7 @@ export function EditTripPage() {
       await updateTrip(id, values)
       await queryClient.invalidateQueries({ queryKey: ['trips'] })
       await queryClient.invalidateQueries({ queryKey: ['trip', id] })
+      await queryClient.invalidateQueries({ queryKey: ['explore'] })
       navigate(`/trips/${id}`, { replace: true })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save the changes')
@@ -35,7 +39,7 @@ export function EditTripPage() {
 
   return (
     <div>
-      <Link to={`/trips/${id}`} className="text-sm text-amber-800 underline">
+      <Link to={`/trips/${id}`} className="link text-sm">
         &larr; Back to trip
       </Link>
       <h1 className="mt-2 mb-4 text-2xl font-bold">Edit trip</h1>

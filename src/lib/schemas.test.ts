@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { loginSchema, passwordSchema, profileSchema, signUpSchema, tripSchema } from './schemas'
+import { loginSchema, MAX_STOPS, passwordSchema, profileSchema, signUpSchema, tripSchema } from './schemas'
 
 const valid = { email: 'amy@example.com', username: 'amy_01', displayName: 'Amy', password: 'longenough' }
 
@@ -35,7 +35,7 @@ describe('tripSchema', () => {
     endDate: '2027-01-12',
     notes: '',
     isPublic: false,
-    stops: [{ name: 'Naivasha', type: 'food' as const }],
+    stops: [{ name: 'Naivasha', type: 'food' as const, lat: null, lng: null }],
   }
   it('accepts a valid trip, with or without stops', () => {
     expect(tripSchema.safeParse(trip).success).toBe(true)
@@ -51,8 +51,27 @@ describe('tripSchema', () => {
   })
   it('rejects blank names and unknown stop types', () => {
     expect(tripSchema.safeParse({ ...trip, name: '   ' }).success).toBe(false)
-    expect(tripSchema.safeParse({ ...trip, stops: [{ name: 'x', type: 'nope' }] }).success).toBe(false)
-    expect(tripSchema.safeParse({ ...trip, stops: [{ name: ' ', type: 'food' }] }).success).toBe(false)
+    expect(tripSchema.safeParse({ ...trip, stops: [{ name: 'x', type: 'nope', lat: null, lng: null }] }).success).toBe(false)
+    expect(tripSchema.safeParse({ ...trip, stops: [{ name: ' ', type: 'food', lat: null, lng: null }] }).success).toBe(false)
+  })
+})
+
+describe('tripSchema stop positions', () => {
+  const base = { name: 'T', location: 'L', startDate: '2027-01-10', endDate: '2027-01-12', notes: '', isPublic: false }
+  const stop = (lat: number | null, lng: number | null) => ({ ...base, stops: [{ name: 'Naivasha', type: 'food' as const, lat, lng }] })
+  it('accepts a stop with a map position', () => {
+    expect(tripSchema.safeParse(stop(-0.717, 36.431)).success).toBe(true)
+  })
+  it('rejects positions the database would refuse', () => {
+    expect(tripSchema.safeParse(stop(91, 0)).success).toBe(false)
+    expect(tripSchema.safeParse(stop(0, 181)).success).toBe(false)
+    expect(tripSchema.safeParse(stop(1, null)).success).toBe(false)
+    expect(tripSchema.safeParse(stop(null, 1)).success).toBe(false)
+  })
+  it('limits a trip to 50 stops', () => {
+    const many = (n: number) => ({ ...base, stops: Array.from({ length: n }, (_, i) => ({ name: `Stop ${i}`, type: 'other' as const, lat: null, lng: null })) })
+    expect(tripSchema.safeParse(many(MAX_STOPS)).success).toBe(true)
+    expect(tripSchema.safeParse(many(MAX_STOPS + 1)).success).toBe(false)
   })
 })
 

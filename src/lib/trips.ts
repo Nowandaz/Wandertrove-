@@ -1,8 +1,9 @@
+import { isUuid } from './ids'
 import { supabase } from './supabase'
 import { escapeLike, pageRange } from './search'
 import type { TripFormValues } from './schemas'
 
-const TRIP_SELECT = '*, locations(name), profiles(username, display_name), stop_points(id, position, name, type)'
+const TRIP_SELECT = '*, locations(name), profiles(username, display_name), stop_points(id, position, name, type, lat, lng)'
 
 export async function listMyTrips(userId: string) {
   const { data, error } = await supabase
@@ -15,6 +16,8 @@ export async function listMyTrips(userId: string) {
 }
 
 export async function getTrip(id: string) {
+  // A malformed id in the address bar is simply "not found", not a database error.
+  if (!isUuid(id)) return null
   const { data, error } = await supabase.from('trips').select(TRIP_SELECT).eq('id', id).maybeSingle()
   if (error) throw error
   if (!data) return null
@@ -31,7 +34,7 @@ function toRpcArgs(v: TripFormValues) {
     p_end: v.endDate,
     p_notes: v.notes.trim() || null,
     p_is_public: v.isPublic,
-    p_stops: v.stops.map((s) => ({ name: s.name.trim(), type: s.type })),
+    p_stops: v.stops.map((s) => ({ name: s.name.trim(), type: s.type, lat: s.lat, lng: s.lng })),
   }
 }
 
@@ -59,7 +62,7 @@ export function tripToFormValues(t: TripDetail): TripFormValues {
     endDate: t.end_date,
     notes: t.notes ?? '',
     isPublic: t.is_public,
-    stops: t.stop_points.map((s) => ({ name: s.name, type: s.type })),
+    stops: t.stop_points.map((s) => ({ name: s.name, type: s.type, lat: s.lat, lng: s.lng })),
   }
 }
 
