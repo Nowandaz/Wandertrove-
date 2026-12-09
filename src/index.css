@@ -1,0 +1,73 @@
+@import 'tailwindcss';
+
+@layer base {
+  body {
+    @apply bg-stone-100 text-stone-900 antialiased;
+  }
+
+  /* One clear keyboard focus style everywhere. */
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-amber-700;
+  }
+  header :focus-visible {
+    @apply outline-white;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  /* Buttons are at least 44px tall on touch screens. */
+  .btn {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center rounded px-4 py-2 font-medium disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-10;
+  }
+  .btn-sm {
+    @apply px-3 text-sm sm:min-h-9;
+  }
+  .btn-primary {
+    @apply bg-amber-800 text-white hover:bg-amber-900;
+  }
+  .btn-secondary {
+    @apply border border-stone-400 bg-white text-stone-900 hover:border-amber-700;
+  }
+  .btn-danger {
+    @apply border border-red-400 bg-white text-red-700 hover:bg-red-50;
+  }
+  .input {
+    @apply mt-1 min-h-11 w-full rounded border border-stone-400 bg-white px-3 py-2 aria-[invalid=true]:border-red-600 sm:min-h-10;
+  }
+  .link {
+    @apply text-amber-800 underline hover:text-amber-950;
+  }
+  .card {
+    @apply rounded border border-stone-300 bg-white;
+  }
+  .badge-public {
+    @apply shrink-0 rounded bg-green-100 px-2 py-0.5 text-xs text-green-800;
+  }
+  .empty {
+    @apply rounded border border-dashed border-stone-400 p-6 text-center text-stone-600;
+  }
+}
+
+/* Numbered pins on the stop map (see components/StopMap.tsx). */
+.leaflet-marker-icon.stop-pin {
+  border-radius: 9999px;
+  border: 2px solid #fff;
+  background: #92400e;
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 24px;
+  text-align: center;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
+}
