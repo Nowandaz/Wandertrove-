@@ -1,8 +1,10 @@
-// Matches supabase/migrations/ (0001 to 0007).
+// Matches supabase/migrations/ (0001 to 0008).
 // Once your Supabase project exists, replace this file with the generated version:
 //   npx supabase gen types typescript --project-id <your-ref> > src/lib/database.types.ts
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
+
+export type ConnectionStatus = 'pending' | 'accepted'
 
 export type StopType = 'fuel' | 'food' | 'sleep' | 'sight' | 'other'
 
@@ -57,6 +59,7 @@ export interface Database {
           is_public: boolean
           created_at: string
           updated_at: string
+          posted_at: string | null
         }
         Insert: {
           user_id?: string
@@ -115,6 +118,38 @@ export interface Database {
           { foreignKeyName: 'trip_shares_trip_id_fkey'; columns: ['trip_id']; referencedRelation: 'trips'; referencedColumns: ['id'] },
         ]
       }
+      trip_likes: {
+        Row: { trip_id: string; user_id: string; created_at: string }
+        Insert: { trip_id: string }
+        Update: never
+        Relationships: [
+          { foreignKeyName: 'trip_likes_trip_id_fkey'; columns: ['trip_id']; referencedRelation: 'trips'; referencedColumns: ['id'] },
+          { foreignKeyName: 'trip_likes_user_id_fkey'; columns: ['user_id']; referencedRelation: 'profiles'; referencedColumns: ['id'] },
+        ]
+      }
+      trip_comments: {
+        Row: { id: number; trip_id: string; user_id: string; body: string; created_at: string }
+        Insert: { trip_id: string; body: string }
+        Update: never
+        Relationships: [
+          { foreignKeyName: 'trip_comments_trip_id_fkey'; columns: ['trip_id']; referencedRelation: 'trips'; referencedColumns: ['id'] },
+          { foreignKeyName: 'trip_comments_user_id_fkey'; columns: ['user_id']; referencedRelation: 'profiles'; referencedColumns: ['id'] },
+        ]
+      }
+      connections: {
+        Row: { id: number; requester_id: string; addressee_id: string; status: ConnectionStatus; created_at: string; responded_at: string | null }
+        Insert: { addressee_id: string }
+        Update: { status?: ConnectionStatus }
+        Relationships: []
+      }
+      messages: {
+        Row: { id: number; sender_id: string; recipient_id: string; body: string; trip_id: string | null; created_at: string; read_at: string | null }
+        Insert: { recipient_id: string; body?: string; trip_id?: string | null }
+        Update: never
+        Relationships: [
+          { foreignKeyName: 'messages_trip_id_fkey'; columns: ['trip_id']; referencedRelation: 'trips'; referencedColumns: ['id'] },
+        ]
+      }
     }
     Views: { [_ in never]: never }
     Functions: {
@@ -156,6 +191,7 @@ export interface Database {
           p_username?: string | null
           p_limit?: number
           p_offset?: number
+          p_connections?: boolean
         }
         Returns: {
           id: string
@@ -167,7 +203,41 @@ export interface Database {
           username: string
           display_name: string
           avatar_updated_at: string | null
+          posted_at: string
+          notes_preview: string | null
+          stop_count: number
+          like_count: number
+          comment_count: number
+          liked_by_me: boolean
           total_count: number
+        }[]
+      }
+      mark_conversation_read: { Args: { p_other: string }; Returns: undefined }
+      list_conversations: {
+        Args: never
+        Returns: {
+          other_id: string
+          username: string
+          display_name: string
+          avatar_updated_at: string | null
+          last_body: string
+          last_has_trip: boolean
+          last_from_me: boolean
+          last_at: string
+          unread_count: number
+        }[]
+      }
+      list_connections: {
+        Args: never
+        Returns: {
+          id: number
+          other_id: string
+          username: string
+          display_name: string
+          avatar_updated_at: string | null
+          status: ConnectionStatus
+          incoming: boolean
+          created_at: string
         }[]
       }
     }

@@ -21,3 +21,17 @@ export function isIsoDate(value: string | null | undefined): value is string {
   const date = new Date(y, m - 1, d)
   return date.getFullYear() === y && date.getMonth() === m - 1 && date.getDate() === d
 }
+
+/** A moment as short friendly text: "just now", "5 min ago", "3 h ago", "2 d ago", then the date. */
+export function timeAgo(iso: string, now = new Date(), locale?: string): string {
+  const then = new Date(iso)
+  const minutes = Math.floor((now.getTime() - then.getTime()) / 60000)
+  if (Number.isNaN(minutes)) return ''
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes} min ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours} h ago`
+  const days = Math.floor(hours / 24)
+  if (days < 7) return `${days} d ago`
+  return then.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })
+}

@@ -20,10 +20,11 @@ export function parsePage(value: string | null): number {
   return Number.isInteger(n) && n >= 1 ? n : 1
 }
 
-export const SORTS = ['newest', 'soonest', 'latest'] as const
+export const SORTS = ['newest', 'popular', 'soonest', 'latest'] as const
 export type Sort = (typeof SORTS)[number]
 export const SORT_LABELS: Record<Sort, string> = {
-  newest: 'Recently shared',
+  newest: 'Recently posted',
+  popular: 'Most liked',
   soonest: 'Starting soonest',
   latest: 'Starting latest',
 }

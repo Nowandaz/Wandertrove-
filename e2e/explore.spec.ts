@@ -19,7 +19,7 @@ test('public trips appear on Explore and can be searched by location', async ({ 
   await visitor.getByRole('button', { name: 'Search' }).click()
   await expect(visitor).toHaveURL(/q=/)
   await expect(visitor.getByRole('link', { name: new RegExp(publicName) })).toBeVisible()
-  await expect(visitor.getByText(`by @${amy.username}`)).toBeVisible()
+  await expect(visitor.getByRole('link', { name: `@${amy.username}` })).toBeVisible()
   await expect(visitor.getByText(privateName)).toHaveCount(0)
 
   // Search is case-insensitive and matches part of a name.

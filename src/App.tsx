@@ -9,10 +9,12 @@ import { HomePage } from './pages/HomePage'
 import { NotFoundPage } from './pages/NotFoundPage'
 
 // Each screen is downloaded when it is first opened, so the first visit stays quick.
+const ConversationPage = lazy(() => import('./pages/ConversationPage').then((m) => ({ default: m.ConversationPage })))
 const EditTripPage = lazy(() => import('./pages/EditTripPage').then((m) => ({ default: m.EditTripPage })))
 const ExplorePage = lazy(() => import('./pages/ExplorePage').then((m) => ({ default: m.ExplorePage })))
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })))
 const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })))
+const MessagesPage = lazy(() => import('./pages/MessagesPage').then((m) => ({ default: m.MessagesPage })))
 const NewTripPage = lazy(() => import('./pages/NewTripPage').then((m) => ({ default: m.NewTripPage })))
 const ProfilePage = lazy(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })))
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })))
@@ -47,6 +49,8 @@ export default function App() {
                 <Route path="trips" element={<TripsPage />} />
                 <Route path="trips/new" element={<NewTripPage />} />
                 <Route path="profile" element={<ProfilePage />} />
+                <Route path="messages" element={<MessagesPage />} />
+                <Route path="messages/:username" element={<ConversationPage />} />
                 <Route path="trips/:id/edit" element={<EditTripPage />} />
               </Route>
               <Route path="*" element={<NotFoundPage />} />

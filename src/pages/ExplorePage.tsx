@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { useAuth } from '../auth/useAuth'
 import { Pager } from '../components/Pager'
+import { PostTrip } from '../components/PostTrip'
 import { PublicTripList } from '../components/PublicTripList'
 import { Spinner } from '../components/Spinner'
 import { isIsoDate } from '../lib/dates'
@@ -14,11 +16,14 @@ interface Filters {
   sort: Sort
   from: string | null
   to: string | null
+  /** Only people I am connected with. */
+  mine: boolean
   page: number
 }
 
 export function ExplorePage() {
   // Everything lives in the address bar, so a search can be shared or bookmarked and Back works.
+  const { user } = useAuth()
   const [params, setParams] = useSearchParams()
   const from = params.get('from')
   const to = params.get('to')
@@ -27,14 +32,16 @@ export function ExplorePage() {
     sort: parseSort(params.get('sort')),
     from: isIsoDate(from) ? from : null,
     to: isIsoDate(to) ? to : null,
+    mine: !!user && params.get('show') === 'connections',
     page: parsePage(params.get('page')),
   }
   const { q: query, sort, page } = filters
   usePageTitle(query ? `Trips matching "${query}"` : 'Explore trips')
 
   const { data, isPending, isPlaceholderData, error } = useQuery({
-    queryKey: ['explore', filters],
-    queryFn: () => listPublicTrips({ query, page, sort, from: filters.from, to: filters.to }),
+    // The signed-in user is part of the key because each row says whether they liked it.
+    queryKey: ['explore', filters, user?.id ?? null],
+    queryFn: () => listPublicTrips({ query, page, sort, from: filters.from, to: filters.to, connectionsOnly: filters.mine }),
     placeholderData: (previous) => previous,
   })
 
@@ -46,6 +53,7 @@ export function ExplorePage() {
     if (next.sort !== 'newest') p.set('sort', next.sort)
     if (next.from) p.set('from', next.from)
     if (next.to) p.set('to', next.to)
+    if (next.mine) p.set('show', 'connections')
     if (next.page > 1) p.set('page', String(next.page))
     setParams(p)
   }
@@ -56,7 +64,9 @@ export function ExplorePage() {
 
   return (
     <div>
-      <h1 className="mb-4 text-2xl font-bold">Explore trips</h1>
+      <h1 className="text-2xl font-bold">Explore trips</h1>
+      <p className="mb-4 text-stone-600">Trips people have posted. Like them, comment, share them, or post your own.</p>
+      {user && <PostTrip userId={user.id} />}
       <SearchForm query={query} onSearch={(q) => go({ q })} />
 
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -86,6 +96,13 @@ export function ExplorePage() {
         </div>
       </div>
 
+      {user && (
+        <label className="mb-4 flex min-h-11 items-center gap-2 text-sm">
+          <input type="checkbox" className="size-4" checked={filters.mine} onChange={(e) => go({ mine: e.target.checked })} />
+          Only people I am connected with
+        </label>
+      )}
+
       {isPending && <Spinner />}
       {error && (
         <p role="alert" className="text-red-700">
@@ -100,7 +117,9 @@ export function ExplorePage() {
               ? `No public trips found for "${query}"${filtered ? ' in those dates' : ''}. `
               : filtered
                 ? 'No public trips in those dates. '
-                : 'No public trips yet. Be the first: make one of your trips public.'}
+                : filters.mine
+                  ? 'The people you are connected with have not posted any trips yet.'
+                  : 'No public trips yet. Be the first: post one of your trips.'}
           {(page > 1 || filtered) && (
             <button type="button" onClick={() => go(page > 1 ? { page: 1 } : { from: null, to: null })} className="link cursor-pointer">
               {page > 1 ? 'Go to the first page' : 'Clear the dates'}
