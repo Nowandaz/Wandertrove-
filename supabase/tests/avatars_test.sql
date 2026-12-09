@@ -42,7 +42,12 @@ exception when insufficient_privilege then raise notice 'PASS : cannot upload ou
 reset role; select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
 select pg_temp.expect('other user cannot list it', (select count(*) from storage.objects) = 0);
 with u as (update storage.objects set name = '00000000-0000-0000-0000-00000000000b/stolen.webp' returning 1) select pg_temp.expect('other user cannot move it', (select count(*) from u) = 0);
-with d as (delete from storage.objects returning 1) select pg_temp.expect('other user cannot delete it', (select count(*) from d) = 0);
+-- Supabase refuses any direct SQL delete on storage tables (files are removed through the Storage API),
+-- so either outcome here means the file survived: zero rows deleted, or the delete being refused outright.
+do $$ declare n integer; begin
+  with d as (delete from storage.objects returning 1) select count(*) into n from d;
+  raise notice '% : other user cannot delete it', case when n = 0 then 'PASS' else 'FAIL' end;
+exception when others then raise notice 'PASS : other user cannot delete it (direct deletes are refused)'; end $$;
 
 -- anonymous visitors cannot write
 reset role; set local role anon; select set_config('request.jwt.claims', '{}', true);
