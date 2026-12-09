@@ -1,4 +1,4 @@
-// Matches supabase/migrations/ (0001 to 0008).
+// Matches supabase/migrations/ (0001 to 0009).
 // Once your Supabase project exists, replace this file with the generated version:
 //   npx supabase gen types typescript --project-id <your-ref> > src/lib/database.types.ts
 
@@ -6,7 +6,11 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 
 export type ConnectionStatus = 'pending' | 'accepted'
 
-export type StopType = 'fuel' | 'food' | 'sleep' | 'sight' | 'other'
+/** A ready-made type ('fuel', 'food', 'sleep', 'sight', 'other') or the user's own words. */
+export type StopType = string
+
+/** A trip's start or end as sent to create_trip / update_trip. */
+export type RoutePointInput = { name: string; lat: number | null; lng: number | null }
 
 /** One stop as sent to create_trip / update_trip. */
 export type StopInput = {
@@ -16,7 +20,6 @@ export type StopInput = {
   lng?: number | null
   stop_date?: string | null
   notes?: string | null
-  url?: string | null
 }
 
 type StopRow = {
@@ -29,7 +32,6 @@ type StopRow = {
   lng: number | null
   stop_date: string | null
   notes: string | null
-  url: string | null
 }
 
 export interface Database {
@@ -60,6 +62,12 @@ export interface Database {
           created_at: string
           updated_at: string
           posted_at: string | null
+          start_name: string | null
+          start_lat: number | null
+          start_lng: number | null
+          end_name: string | null
+          end_lat: number | null
+          end_lng: number | null
         }
         Insert: {
           user_id?: string
@@ -94,7 +102,6 @@ export interface Database {
           lng?: number | null
           stop_date?: string | null
           notes?: string | null
-          url?: string | null
         }
         Update: {
           position?: number
@@ -104,7 +111,6 @@ export interface Database {
           lng?: number | null
           stop_date?: string | null
           notes?: string | null
-          url?: string | null
         }
         Relationships: [
           { foreignKeyName: 'stop_points_trip_id_fkey'; columns: ['trip_id']; referencedRelation: 'trips'; referencedColumns: ['id'] },
@@ -162,6 +168,8 @@ export interface Database {
           p_notes?: string | null
           p_is_public?: boolean
           p_stops?: StopInput[]
+          p_start_point?: RoutePointInput | null
+          p_end_point?: RoutePointInput | null
         }
         Returns: string
       }
@@ -176,6 +184,8 @@ export interface Database {
           p_is_public?: boolean
           p_stops?: StopInput[]
           p_expected_updated_at?: string | null
+          p_start_point?: RoutePointInput | null
+          p_end_point?: RoutePointInput | null
         }
         Returns: undefined
       }

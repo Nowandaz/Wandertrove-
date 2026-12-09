@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { formatRange, timeAgo } from '../lib/dates'
+import { formatRange, timeAgo, todayIso } from '../lib/dates'
 import { avatarUrl } from '../lib/profile'
 import type { PublicTrip } from '../lib/trips'
 import { Avatar } from './Avatar'
@@ -17,6 +17,7 @@ interface Props {
 
 /** The feed: each posted trip with who posted it, a preview, and like / comment / share / send. */
 export function PublicTripList({ trips, busy = false, showAuthor = true }: Props) {
+  const today = todayIso()
   return (
     <ul aria-busy={busy} className={`space-y-3 ${busy ? 'opacity-60' : ''}`}>
       {trips.map((t) => (
@@ -33,11 +34,17 @@ export function PublicTripList({ trips, busy = false, showAuthor = true }: Props
               </p>
             </div>
           )}
-          <h2 className="text-lg font-semibold break-words">
-            <Link to={`/trips/${t.id}`} className="hover:underline">
-              {t.name}
-            </Link>
-          </h2>
+          <div className="flex items-start justify-between gap-2">
+            <h2 className="min-w-0 text-lg font-semibold break-words">
+              <Link to={`/trips/${t.id}`} className="hover:underline">
+                {t.name}
+              </Link>
+            </h2>
+            {/* A trip can be posted before it happens (a plan) or afterwards (a trip report). */}
+            <span className={`mt-1 shrink-0 rounded px-2 py-0.5 text-xs ${t.end_date < today ? 'bg-stone-200 text-stone-800' : 'bg-sky-100 text-sky-900'}`}>
+              {t.end_date < today ? 'Done' : t.start_date <= today ? 'Happening now' : 'Planned'}
+            </span>
+          </div>
           <p className="text-sm break-words text-stone-600">
             {t.location_name} &middot; {formatRange(t.start_date, t.end_date)}
             {Number(t.stop_count) > 0 && ` · ${t.stop_count} ${Number(t.stop_count) === 1 ? 'stop' : 'stops'}`}

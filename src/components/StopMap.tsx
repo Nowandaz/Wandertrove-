@@ -1,23 +1,19 @@
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useEffect, useRef } from 'react'
-
-export interface MapStop {
-  /** The stop's number in the trip (1, 2, 3...), shown on its pin. */
-  number: number
-  name: string
-  lat: number
-  lng: number
-}
+import type { MapPoint } from '../lib/route'
 
 /**
- * A map of a trip's stops, joined by a line in travel order. Tiles come from OpenStreetMap.
+ * A map of a trip's route: start (S), numbered stops and end (E), joined by a line in travel order. Tiles come from OpenStreetMap.
  * This file pulls in Leaflet, so pages load it lazily (see TripDetailPage).
  */
-export default function StopMap({ stops }: { stops: MapStop[] }) {
+export default function StopMap({ stops, label = 'Map of the stops' }: { stops: MapPoint[]; label?: string }) {
   const container = useRef<HTMLDivElement>(null)
+  // The map is only re-drawn when a pin or its name actually changes, not every time the page around it re-draws.
+  const signature = JSON.stringify(stops)
 
   useEffect(() => {
+    const stops: MapPoint[] = JSON.parse(signature)
     if (!container.current || stops.length === 0) return
     // Scroll-wheel zoom is off so the map does not hijack scrolling down the page.
     const map = L.map(container.current, { scrollWheelZoom: false })
@@ -28,14 +24,13 @@ export default function StopMap({ stops }: { stops: MapStop[] }) {
 
     const points = stops.map((s) => L.latLng(s.lat, s.lng))
     stops.forEach((s, i) => {
-      const label = `${s.number}. ${s.name}`
-      // Stop names are typed by users: put them in as text, never as HTML.
+      // Place names are typed by users: put them in as text, never as HTML.
       const popup = document.createElement('span')
-      popup.textContent = label
+      popup.textContent = s.label
       L.marker(points[i], {
-        title: label,
-        alt: `Stop ${label}`,
-        icon: L.divIcon({ className: 'stop-pin', html: String(s.number), iconSize: [28, 28], iconAnchor: [14, 14], popupAnchor: [0, -14] }),
+        title: s.label,
+        alt: s.label,
+        icon: L.divIcon({ className: `stop-pin pin-${s.kind}`, html: s.pin, iconSize: [28, 28], iconAnchor: [14, 14], popupAnchor: [0, -14] }),
       })
         .bindPopup(popup)
         .addTo(map)
@@ -48,7 +43,7 @@ export default function StopMap({ stops }: { stops: MapStop[] }) {
     return () => {
       map.remove()
     }
-  }, [stops])
+  }, [signature])
 
-  return <div ref={container} role="region" aria-label="Map of the stops" className="card z-0 h-64 w-full sm:h-80" />
+  return <div ref={container} role="region" aria-label={label} className="card z-0 h-64 w-full sm:h-80" />
 }

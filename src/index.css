@@ -71,3 +71,10 @@
   text-align: center;
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
 }
+/* The start and end of the route look different from the numbered stops (and carry the letters S and E). */
+.leaflet-marker-icon.stop-pin.pin-start {
+  background: #166534;
+}
+.leaflet-marker-icon.stop-pin.pin-end {
+  background: #1c1917;
+}

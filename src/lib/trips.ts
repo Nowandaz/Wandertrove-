@@ -2,9 +2,8 @@ import { isUuid } from './ids'
 import { PAGE_SIZE, pageRange, type Sort } from './search'
 import type { TripFormValues } from './schemas'
 import { supabase } from './supabase'
-import type { StopType } from './database.types'
 
-const STOP_COLUMNS = 'id, position, name, type, lat, lng, stop_date, notes, url'
+const STOP_COLUMNS = 'id, position, name, type, lat, lng, stop_date, notes'
 // Each related table is named together with the link to follow ("!<foreign key>"). Without that, the
 // database API refuses the request as ambiguous, because trips and profiles are also linked through
 // likes, comments and messages.
@@ -14,12 +13,11 @@ export interface TripStop {
   id: number
   position: number
   name: string
-  type: StopType
+  type: string
   lat: number | null
   lng: number | null
   stop_date: string | null
   notes: string | null
-  url: string | null
 }
 
 /** A trip with everything needed to show it. Both getTrip and getSharedTrip return this shape. */
@@ -32,6 +30,12 @@ export interface TripDetail {
   notes: string | null
   is_public: boolean
   updated_at: string
+  start_name: string | null
+  start_lat: number | null
+  start_lng: number | null
+  end_name: string | null
+  end_lat: number | null
+  end_lng: number | null
   locations: { name: string } | null
   profiles: { username: string; display_name: string } | null
   stop_points: TripStop[]
@@ -81,8 +85,16 @@ export async function getTrip(id: string): Promise<TripDetail | null> {
   return { ...data, stop_points: [...data.stop_points].sort((a, b) => a.position - b.position) }
 }
 
+/** A start or end point as the database expects it, or null when it was left empty. */
+function toPoint(p: TripFormValues['start']) {
+  const name = p.name.trim()
+  return name || p.lat != null ? { name, lat: p.lat, lng: p.lng } : null
+}
+
 function toRpcArgs(v: TripFormValues) {
   return {
+    p_start_point: toPoint(v.start),
+    p_end_point: toPoint(v.end),
     p_name: v.name.trim(),
     p_location: v.location.trim(),
     p_start: v.startDate,
@@ -91,12 +103,11 @@ function toRpcArgs(v: TripFormValues) {
     p_is_public: v.isPublic,
     p_stops: v.stops.map((s) => ({
       name: s.name.trim(),
-      type: s.type,
+      type: s.type.trim(),
       lat: s.lat,
       lng: s.lng,
       stop_date: s.stopDate || null,
       notes: s.notes.trim() || null,
-      url: s.url.trim() || null,
     })),
   }
 }
@@ -129,6 +140,8 @@ export function tripToFormValues(t: TripDetail): TripFormValues {
     endDate: t.end_date,
     notes: t.notes ?? '',
     isPublic: t.is_public,
+    start: { name: t.start_name ?? '', lat: t.start_lat, lng: t.start_lng },
+    end: { name: t.end_name ?? '', lat: t.end_lat, lng: t.end_lng },
     stops: t.stop_points.map((s) => ({
       name: s.name,
       type: s.type,
@@ -136,7 +149,6 @@ export function tripToFormValues(t: TripDetail): TripFormValues {
       lng: s.lng,
       stopDate: s.stop_date ?? '',
       notes: s.notes ?? '',
-      url: s.url ?? '',
     })),
   }
 }

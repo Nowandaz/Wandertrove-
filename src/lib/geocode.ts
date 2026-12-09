@@ -10,6 +10,19 @@ export interface Place {
   label: string
 }
 
+/**
+ * The first two parts of a full place name: "Naivasha, Nakuru, Rift Valley, Kenya" -> "Naivasha, Nakuru".
+ * Enough to recognise the place without filling the box with its whole address.
+ */
+export function shortPlaceName(label: string): string {
+  const parts: string[] = []
+  for (const part of label.split(',').map((p) => p.trim())) {
+    if (part && !parts.some((p) => p.toLowerCase() === part.toLowerCase())) parts.push(part)
+    if (parts.length === 2) break
+  }
+  return parts.join(', ').slice(0, 255)
+}
+
 const ENDPOINT = 'https://nominatim.openstreetmap.org/search'
 const MIN_GAP_MS = 1100
 let lastCall = 0

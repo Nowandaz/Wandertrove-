@@ -18,7 +18,8 @@ export type LoginValues = z.infer<typeof loginSchema>
 export type SignUpValues = z.infer<typeof signUpSchema>
 
 export const STOP_TYPES = ['fuel', 'food', 'sleep', 'sight', 'other'] as const
-export const STOP_TYPE_LABELS: Record<(typeof STOP_TYPES)[number], string> = {
+/** The ready-made stop types. A stop can also have a type the user typed themselves. */
+export const STOP_TYPE_LABELS: Record<string, string> = {
   fuel: 'Fuel',
   food: 'Food',
   sleep: 'Sleep',
@@ -26,27 +27,47 @@ export const STOP_TYPE_LABELS: Record<(typeof STOP_TYPES)[number], string> = {
   other: 'Other',
 }
 export const MAX_STOPS = 50
+export const STOP_TYPE_MAX = 40
+
+/** How a stop's type is shown: the ready-made label, or the user's own words as typed. */
+export function stopTypeLabel(type: string): string {
+  return STOP_TYPE_LABELS[type] ?? type
+}
+
+export function isPresetStopType(type: string): boolean {
+  return (STOP_TYPES as readonly string[]).includes(type)
+}
+
+const HALF_POSITION = 'This place has half a map position. Find it on the map again.'
+
+/** Where the trip starts or ends. Optional: an empty name with no position means "not set". */
+const routePointSchema = z
+  .object({
+    name: z.string().trim().max(255, 'Keep the name under 255 characters'),
+    lat: z.number().min(-90).max(90).nullable(),
+    lng: z.number().min(-180).max(180).nullable(),
+  })
+  .refine((p) => (p.lat === null) === (p.lng === null), { path: ['name'], message: HALF_POSITION })
+  .refine((p) => p.lat === null || p.name !== '', { path: ['name'], message: 'Name this place, or take it off the map' })
+
+export const EMPTY_POINT = { name: '', lat: null, lng: null } as const
 
 const stopSchema = z
   .object({
     name: z.string().trim().min(1, 'Name this stop').max(255),
-    type: z.enum(STOP_TYPES),
+    // One of STOP_TYPES, or anything the user typed.
+    type: z.string().trim().min(1, 'Choose a type or type your own').max(STOP_TYPE_MAX, `Keep the type under ${STOP_TYPE_MAX} characters`),
     // Where the stop is on the map. Both empty means it has no pin.
     lat: z.number().min(-90).max(90).nullable(),
     lng: z.number().min(-180).max(180).nullable(),
     // Optional details. Empty text means "not set".
     stopDate: z.string(),
     notes: z.string().max(1000, 'Stop notes are limited to 1000 characters'),
-    url: z
-      .string()
-      .trim()
-      .max(2000, 'That link is too long')
-      .refine((v) => v === '' || /^https?:\/\/\S+$/.test(v), 'Enter a full link starting with https://'),
   })
-  .refine((s) => (s.lat === null) === (s.lng === null), { path: ['name'], message: 'This stop has half a map position. Find it on the map again.' })
+  .refine((s) => (s.lat === null) === (s.lng === null), { path: ['name'], message: HALF_POSITION })
 
 /** A new, empty stop for the trip form. */
-export const EMPTY_STOP = { name: '', type: 'food', lat: null, lng: null, stopDate: '', notes: '', url: '' } as const
+export const EMPTY_STOP = { name: '', type: 'food', lat: null, lng: null, stopDate: '', notes: '' } as const
 
 export const tripSchema = z
   .object({
@@ -56,6 +77,8 @@ export const tripSchema = z
     endDate: z.string().min(1, 'Pick an end date'),
     notes: z.string().max(5000, 'Notes are limited to 5000 characters'),
     isPublic: z.boolean(),
+    start: routePointSchema,
+    end: routePointSchema,
     stops: z.array(stopSchema).max(MAX_STOPS, `A trip can have at most ${MAX_STOPS} stops`),
   })
   .refine((t) => !t.startDate || !t.endDate || t.endDate >= t.startDate, {

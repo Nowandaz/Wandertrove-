@@ -1,5 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { findPlace, parsePlace, placeQuery } from './geocode'
+import { findPlace, parsePlace, placeQuery, shortPlaceName } from './geocode'
+
+describe('shortPlaceName', () => {
+  it('keeps the first two parts of a full place name', () => {
+    expect(shortPlaceName('Naivasha, Nakuru, Rift Valley, Kenya')).toBe('Naivasha, Nakuru')
+    expect(shortPlaceName('Kenya')).toBe('Kenya')
+    expect(shortPlaceName('')).toBe('')
+  })
+  it('skips empty and repeated parts', () => {
+    expect(shortPlaceName('Nakuru, nakuru, , Kenya')).toBe('Nakuru, Kenya')
+  })
+})
 
 describe('placeQuery', () => {
   it('adds the trip location to narrow the search', () => {

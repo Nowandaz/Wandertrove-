@@ -59,11 +59,17 @@ test('stop details are saved and shown', async ({ page }) => {
   await page.getByRole('button', { name: 'Show details for stop 1' }).click()
   await page.getByLabel('Day of stop 1').fill(daysFromNow(31))
   await page.getByLabel('Note for stop 1').fill('Lunch by the water')
-  await page.getByLabel('Link for stop 1').fill('https://example.com/lake')
+  await expect(page.getByLabel('Link for stop 1')).toHaveCount(0)
+  // A type of your own instead of one from the list.
+  await page.getByLabel('Type', { exact: true }).selectOption({ label: 'Type my own...' })
+  await page.getByLabel('Your own type for stop 1').fill('Swimming spot')
   await page.getByRole('button', { name: 'Save trip' }).click()
   await expect(page).toHaveURL(/\/trips\/[0-9a-f-]{36}$/)
   await expect(page.getByText('Lunch by the water')).toBeVisible()
-  await expect(page.getByRole('link', { name: /example\.com/ })).toHaveAttribute('href', 'https://example.com/lake')
+  await expect(page.getByText('(Swimming spot)')).toBeVisible()
+  // The typed type is still there when the trip is edited.
+  await page.getByRole('link', { name: 'Edit' }).click()
+  await expect(page.getByLabel('Your own type for stop 1')).toHaveValue('Swimming spot')
 })
 
 test('a trip that has ended is listed under Past', async ({ page }) => {
