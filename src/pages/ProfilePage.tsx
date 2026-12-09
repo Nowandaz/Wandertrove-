@@ -1,0 +1,162 @@
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
+import { useForm } from 'react-hook-form'
+import { useAuth } from '../auth/useAuth'
+import { Avatar } from '../components/Avatar'
+import { Field } from '../components/Field'
+import { Spinner } from '../components/Spinner'
+import { validateAvatarFile } from '../lib/avatar'
+import { getProfile, removeAvatar, updateProfile, uploadAvatar } from '../lib/profile'
+import { passwordSchema, profileSchema, type PasswordValues, type ProfileValues } from '../lib/schemas'
+import { supabase } from '../lib/supabase'
+
+export function ProfilePage() {
+  const { user } = useAuth()
+  const userId = user!.id
+  const { data: profile, isPending, error } = useQuery({ queryKey: ['profile', userId], queryFn: () => getProfile(userId) })
+
+  if (isPending) return <Spinner />
+  if (error) return <p role="alert" className="text-red-700">Could not load your profile: {error.message}</p>
+
+  return (
+    <div className="space-y-8">
+      <h1 className="text-2xl font-bold">Profile</h1>
+      <AvatarSection userId={userId} name={profile.display_name} url={profile.avatar_url} />
+      <DetailsForm userId={userId} email={user?.email} initial={{ username: profile.username, displayName: profile.display_name }} />
+      <PasswordForm />
+    </div>
+  )
+}
+
+function AvatarSection({ userId, name, url }: { userId: string; name: string; url: string | null }) {
+  const queryClient = useQueryClient()
+  const input = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
+
+  async function run(action: () => Promise<unknown>, success: string) {
+    setBusy(true)
+    setMessage(null)
+    try {
+      await action()
+      await queryClient.invalidateQueries({ queryKey: ['profile', userId] })
+      setMessage({ ok: true, text: success })
+    } catch (e) {
+      setMessage({ ok: false, text: e instanceof Error ? e.message : 'Something went wrong' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function onPick(file: File | undefined) {
+    if (!file) return
+    const problem = validateAvatarFile(file)
+    if (problem) return setMessage({ ok: false, text: problem })
+    void run(() => uploadAvatar(userId, file), 'Picture updated.')
+    if (input.current) input.current.value = ''
+  }
+
+  return (
+    <section aria-labelledby="avatar-h" className="flex items-center gap-4">
+      <Avatar name={name} url={url} size={96} />
+      <div>
+        <h2 id="avatar-h" className="font-semibold">
+          Profile picture
+        </h2>
+        <div className="mt-2 flex gap-2">
+          <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" id="avatar-file" onChange={(e) => onPick(e.target.files?.[0])} />
+          <label htmlFor="avatar-file" className="cursor-pointer rounded border border-stone-400 bg-white px-3 py-1 text-sm hover:border-amber-700">
+            {busy ? 'Working...' : 'Choose picture'}
+          </label>
+          {url && (
+            <button type="button" disabled={busy} onClick={() => run(() => removeAvatar(userId), 'Picture removed.')} className="rounded border border-red-300 px-3 py-1 text-sm text-red-700 disabled:opacity-60">
+              Remove
+            </button>
+          )}
+        </div>
+        {message && (
+          <p role={message.ok ? 'status' : 'alert'} className={`mt-2 text-sm ${message.ok ? 'text-green-800' : 'text-red-700'}`}>
+            {message.text}
+          </p>
+        )}
+      </div>
+    </section>
+  )
+}
+
+function DetailsForm({ userId, email, initial }: { userId: string; email?: string; initial: ProfileValues }) {
+  const queryClient = useQueryClient()
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<ProfileValues>({ resolver: zodResolver(profileSchema), defaultValues: initial })
+
+  async function onSubmit(values: ProfileValues) {
+    setMessage(null)
+    try {
+      await updateProfile(userId, values)
+      await queryClient.invalidateQueries({ queryKey: ['profile', userId] })
+      setMessage({ ok: true, text: 'Saved.' })
+    } catch (e) {
+      setMessage({ ok: false, text: e instanceof Error ? e.message : 'Could not save' })
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className="max-w-sm space-y-4" aria-labelledby="details-h">
+      <h2 id="details-h" className="font-semibold">
+        Your details
+      </h2>
+      <Field label="Name" error={errors.displayName} {...register('displayName')} />
+      <Field label="Username" error={errors.username} {...register('username')} />
+      <p className="text-sm text-stone-600">Email: {email} (only you can see this)</p>
+      {message && (
+        <p role={message.ok ? 'status' : 'alert'} className={`text-sm ${message.ok ? 'text-green-800' : 'text-red-700'}`}>
+          {message.text}
+        </p>
+      )}
+      <button disabled={isSubmitting} className="rounded bg-amber-800 px-4 py-2 text-white hover:bg-amber-900 disabled:opacity-60">
+        {isSubmitting ? 'Saving...' : 'Save details'}
+      </button>
+    </form>
+  )
+}
+
+function PasswordForm() {
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isSubmitting },
+  } = useForm<PasswordValues>({ resolver: zodResolver(passwordSchema) })
+
+  async function onSubmit(values: PasswordValues) {
+    setMessage(null)
+    const { error } = await supabase.auth.updateUser({ password: values.password })
+    if (error) return setMessage({ ok: false, text: error.message })
+    reset()
+    setMessage({ ok: true, text: 'Password changed.' })
+  }
+
+  return (
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className="max-w-sm space-y-4" aria-labelledby="password-h">
+      <h2 id="password-h" className="font-semibold">
+        Change password
+      </h2>
+      <Field label="New password" type="password" autoComplete="new-password" error={errors.password} {...register('password')} />
+      <Field label="Confirm new password" type="password" autoComplete="new-password" error={errors.confirm} {...register('confirm')} />
+      {message && (
+        <p role={message.ok ? 'status' : 'alert'} className={`text-sm ${message.ok ? 'text-green-800' : 'text-red-700'}`}>
+          {message.text}
+        </p>
+      )}
+      <button disabled={isSubmitting} className="rounded bg-amber-800 px-4 py-2 text-white hover:bg-amber-900 disabled:opacity-60">
+        {isSubmitting ? 'Changing...' : 'Change password'}
+      </button>
+    </form>
+  )
+}

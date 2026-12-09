@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  checks:
+    name: Types, lint, unit tests, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  e2e:
+    name: Database tests and end-to-end tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+
+      # A throwaway Supabase running in Docker. It applies supabase/migrations/ on start.
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - run: supabase start
+
+      - name: Read local Supabase settings
+        run: |
+          supabase status -o env > supabase.env
+          set -a; source supabase.env; set +a
+          echo "DB_URL=$DB_URL" >> "$GITHUB_ENV"
+          {
+            echo "VITE_SUPABASE_URL=$API_URL"
+            echo "VITE_SUPABASE_ANON_KEY=${ANON_KEY:-$PUBLISHABLE_KEY}"
+          } > .env.e2e
+
+      - name: Database security tests (each test rolls itself back)
+        run: |
+          for f in supabase/tests/*.sql; do
+            echo "== $f"
+            psql "$DB_URL" -f "$f" > out.txt 2>&1 || true
+            cat out.txt
+            grep -q 'PASS :' out.txt || { echo "No PASS lines in $f"; exit 1; }
+            if grep -qE 'FAIL|ERROR' out.txt; then echo "Failures in $f"; exit 1; fi
+          done
+
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+      - if: always()
+        run: supabase stop --no-backup
