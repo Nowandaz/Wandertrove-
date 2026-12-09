@@ -86,6 +86,8 @@ export function tripIdFromUrl(page: Page): string {
 
 /** The names of the stops on a trip page, in the order shown. */
 export async function stopNames(page: Page): Promise<string[]> {
+  // The trip page loads after the address changes, so wait for it before reading the list.
+  await expect(page.getByRole('heading', { name: 'Stop points' })).toBeVisible()
   const names = await page.locator('ol li [data-stop-name]').allTextContents()
   return names.map((t) => t.trim())
 }
