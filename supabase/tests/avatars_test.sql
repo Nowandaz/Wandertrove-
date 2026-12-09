@@ -1,4 +1,4 @@
--- Checks the avatar rules. Run after 0001-0003 on a Supabase database (needs Supabase's storage schema).
+-- Checks the avatar rules. Run after all migrations on a Supabase database (needs Supabase's storage schema).
 -- Everything is rolled back at the end.
 begin;
 
@@ -20,13 +20,11 @@ select pg_temp.expect('avatars bucket is public with a size limit',
 
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
 
--- avatar_url must be https
-do $$ begin
-  update public.profiles set avatar_url = 'javascript:alert(1)' where id = '00000000-0000-0000-0000-00000000000a';
-  raise notice 'FAIL : non-https avatar_url accepted';
-exception when check_violation then raise notice 'PASS : non-https avatar_url rejected'; end $$;
-update public.profiles set avatar_url = 'https://example.com/a.webp' where id = '00000000-0000-0000-0000-00000000000a';
-select pg_temp.expect('https avatar_url accepted', (select avatar_url from public.profiles where username = 'amy') = 'https://example.com/a.webp');
+-- the profile only records that a picture exists; there is no link a user could point elsewhere
+update public.profiles set avatar_updated_at = now() where id = '00000000-0000-0000-0000-00000000000a';
+select pg_temp.expect('owner can mark own picture', (select avatar_updated_at is not null from public.profiles where username = 'amy'));
+with u as (update public.profiles set avatar_updated_at = now() where username = 'bob' returning 1)
+select pg_temp.expect('cannot mark someone else''s picture', (select count(*) from u) = 0);
 
 -- storage: own folder yes, someone else's folder no
 insert into storage.objects (bucket_id, name) values ('avatars', '00000000-0000-0000-0000-00000000000a/avatar.webp');

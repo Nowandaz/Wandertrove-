@@ -10,6 +10,7 @@ vi.mock('../lib/geocode', () => ({ findPlace: vi.fn() }))
 
 // Messages are also copied into a hidden region for screen readers; match the one on screen.
 const VISIBLE = { ignore: '.sr-only' }
+const NO_DETAILS = { stopDate: '', notes: '', url: '' }
 
 afterEach(() => {
   cleanup()
@@ -46,9 +47,9 @@ describe('TripForm', () => {
     const values = onSubmit.mock.calls[0][0]
     expect(values).toMatchObject({ name: 'Laikipia loop', location: 'Nanyuki', startDate: '2027-01-10', endDate: '2027-01-12', isPublic: true })
     expect(values.stops).toEqual([
-      { name: 'A', type: 'fuel', lat: null, lng: null },
-      { name: 'C', type: 'food', lat: null, lng: null },
-      { name: 'B', type: 'food', lat: null, lng: null },
+      { name: 'A', type: 'fuel', lat: null, lng: null, ...NO_DETAILS },
+      { name: 'C', type: 'food', lat: null, lng: null, ...NO_DETAILS },
+      { name: 'B', type: 'food', lat: null, lng: null, ...NO_DETAILS },
     ])
   })
 
@@ -107,8 +108,8 @@ describe('TripForm', () => {
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
     expect(onSubmit.mock.calls[0][0].stops).toEqual([
-      { name: 'Elsewhere', type: 'food', lat: null, lng: null },
-      { name: 'Naivasha', type: 'food', lat: -0.717, lng: 36.431 },
+      { name: 'Elsewhere', type: 'food', lat: null, lng: null, ...NO_DETAILS },
+      { name: 'Naivasha', type: 'food', lat: -0.717, lng: 36.431, ...NO_DETAILS },
     ])
   })
 
@@ -122,7 +123,7 @@ describe('TripForm', () => {
     await user.click(await screen.findByRole('button', { name: 'Unpin stop 1' }))
     await user.click(screen.getByRole('button', { name: 'Save trip' }))
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
-    expect(onSubmit.mock.calls[0][0].stops).toEqual([{ name: 'Somewhere', type: 'food', lat: null, lng: null }])
+    expect(onSubmit.mock.calls[0][0].stops).toEqual([{ name: 'Somewhere', type: 'food', lat: null, lng: null, ...NO_DETAILS }])
   })
 
   it('explains when a stop cannot be found, or has no name yet', async () => {
@@ -143,5 +144,34 @@ describe('TripForm', () => {
     await user.click(screen.getByRole('button', { name: 'Add stop' }))
     await user.click(screen.getByRole('button', { name: 'Remove stop 1' }))
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add stop' }))
+  })
+
+  it('saves a stop\'s day, note and link, and checks the day is during the trip', async () => {
+    const { onSubmit, user } = setup()
+    await fillBasics(user)
+    await user.click(screen.getByRole('button', { name: 'Add stop' }))
+    await user.type(screen.getByLabelText('Stop 1 name'), 'Naivasha')
+    await user.click(screen.getByRole('button', { name: 'Show details for stop 1' }))
+    fireEvent.change(screen.getByLabelText('Day of stop 1'), { target: { value: '2027-03-01' } })
+    await user.type(screen.getByLabelText('Note for stop 1'), 'Lunch by the lake')
+    await user.type(screen.getByLabelText('Link for stop 1'), 'https://example.com/lake')
+    await user.click(screen.getByRole('button', { name: 'Save trip' }))
+    expect(await screen.findByText('Pick a day during the trip')).toBeTruthy()
+    expect(onSubmit).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText('Day of stop 1'), { target: { value: '2027-01-11' } })
+    await user.click(screen.getByRole('button', { name: 'Save trip' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+    expect(onSubmit.mock.calls[0][0].stops).toEqual([
+      { name: 'Naivasha', type: 'food', lat: null, lng: null, stopDate: '2027-01-11', notes: 'Lunch by the lake', url: 'https://example.com/lake' },
+    ])
+  })
+
+  it('has a drag handle on every stop', async () => {
+    const { user } = setup()
+    await user.click(screen.getByRole('button', { name: 'Add stop' }))
+    await user.click(screen.getByRole('button', { name: 'Add stop' }))
+    expect(screen.getByRole('button', { name: 'Drag to reorder stop 1' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Drag to reorder stop 2' })).toBeTruthy()
   })
 })

@@ -30,3 +30,13 @@ describe('paging', () => {
     expect(parsePage('4')).toBe(4)
   })
 })
+
+describe('parseSort', () => {
+  it('accepts known sort orders and falls back to newest', async () => {
+    const { parseSort } = await import('./search')
+    expect(parseSort('soonest')).toBe('soonest')
+    expect(parseSort('latest')).toBe('latest')
+    expect(parseSort('drop table')).toBe('newest')
+    expect(parseSort(null)).toBe('newest')
+  })
+})
