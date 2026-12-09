@@ -1,5 +1,5 @@
 -- Checks the security rules. Run after 0001_init.sql.
--- Works on plain Postgres with a stubbed auth schema (see stub below) or on a local Supabase database.
+-- Works on a local Supabase database, or on plain Postgres after loading ../local_stub.sql.
 -- Every line should print PASS. Everything is rolled back at the end.
 begin;
 

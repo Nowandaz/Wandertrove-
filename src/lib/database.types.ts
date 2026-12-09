@@ -1,4 +1,4 @@
-// Matches supabase/migrations/0001_init.sql.
+// Matches supabase/migrations/ (0001 to 0005).
 // Once your Supabase project exists, replace this file with the generated version:
 //   npx supabase gen types typescript --project-id <your-ref> > src/lib/database.types.ts
 
@@ -55,9 +55,9 @@ export interface Database {
         ]
       }
       stop_points: {
-        Row: { id: number; trip_id: string; position: number; name: string; type: StopType }
-        Insert: { trip_id: string; position: number; name: string; type: StopType }
-        Update: { position?: number; name?: string; type?: StopType }
+        Row: { id: number; trip_id: string; position: number; name: string; type: StopType; lat: number | null; lng: number | null }
+        Insert: { trip_id: string; position: number; name: string; type: StopType; lat?: number | null; lng?: number | null }
+        Update: { position?: number; name?: string; type?: StopType; lat?: number | null; lng?: number | null }
         Relationships: [
           { foreignKeyName: 'stop_points_trip_id_fkey'; columns: ['trip_id']; referencedRelation: 'trips'; referencedColumns: ['id'] },
         ]
@@ -73,7 +73,7 @@ export interface Database {
           p_end: string
           p_notes?: string | null
           p_is_public?: boolean
-          p_stops?: { name: string; type: StopType }[]
+          p_stops?: { name: string; type: StopType; lat?: number | null; lng?: number | null }[]
         }
         Returns: string
       }
@@ -86,7 +86,7 @@ export interface Database {
           p_end: string
           p_notes?: string | null
           p_is_public?: boolean
-          p_stops?: { name: string; type: StopType }[]
+          p_stops?: { name: string; type: StopType; lat?: number | null; lng?: number | null }[]
         }
         Returns: undefined
       }
