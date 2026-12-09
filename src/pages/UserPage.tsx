@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { useParams, useSearchParams } from 'react-router-dom'
+import { useAuth } from '../auth/useAuth'
 import { Avatar } from '../components/Avatar'
+import { ConnectButton } from '../components/ConnectButton'
 import { Pager } from '../components/Pager'
 import { PublicTripList } from '../components/PublicTripList'
 import { Spinner } from '../components/Spinner'
@@ -15,10 +17,11 @@ export function UserPage() {
   const { username = '' } = useParams()
   const [params, setParams] = useSearchParams()
   const page = parsePage(params.get('page'))
+  const { user } = useAuth()
 
   const profile = useQuery({ queryKey: ['user', username.toLowerCase()], queryFn: () => getProfileByUsername(username) })
   const trips = useQuery({
-    queryKey: ['explore', 'by', username.toLowerCase(), page],
+    queryKey: ['explore', 'by', username.toLowerCase(), page, user?.id ?? null],
     queryFn: () => listPublicTrips({ username, page }),
     enabled: !!profile.data,
     placeholderData: (previous) => previous,
@@ -43,6 +46,9 @@ export function UserPage() {
             @{person.username} &middot; joined {new Date(person.created_at).getFullYear()}
           </p>
         </div>
+      </div>
+      <div className="mt-3">
+        <ConnectButton other={person} />
       </div>
 
       <h2 className="mt-6 mb-3 text-lg font-semibold">Public trips{trips.data && trips.data.count > 0 ? ` (${trips.data.count})` : ''}</h2>

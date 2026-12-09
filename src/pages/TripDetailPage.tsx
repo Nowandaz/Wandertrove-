@@ -2,10 +2,15 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
+import { Comments } from '../components/Comments'
 import { CopyTripButton } from '../components/CopyTripButton'
+import { LikeButton } from '../components/LikeButton'
+import { SendTripButton } from '../components/SendTripButton'
+import { ShareButton } from '../components/ShareButton'
 import { ShareLink } from '../components/ShareLink'
 import { Spinner } from '../components/Spinner'
 import { TripView } from '../components/TripView'
+import { getLikes } from '../lib/social'
 import { deleteTrip, getTrip, setTripPublic } from '../lib/trips'
 import { usePageTitle } from '../lib/usePageTitle'
 import { NotFoundPage } from './NotFoundPage'
@@ -24,6 +29,8 @@ export function TripDetailPage() {
   const cancelButton = useRef<HTMLButtonElement>(null)
   const deleteButton = useRef<HTMLButtonElement>(null)
   const { data: trip, isPending, error: loadError } = useQuery({ queryKey: ['trip', id], queryFn: () => getTrip(id) })
+
+  const likes = useQuery({ queryKey: ['likes', id, user?.id ?? null], queryFn: () => getLikes(id, user?.id), enabled: !!trip?.is_public })
 
   usePageTitle(trip ? trip.name : isPending ? 'Trip' : 'Page not found')
 
@@ -78,8 +85,15 @@ export function TripDetailPage() {
     <div>
       <TripView trip={trip} isOwner={isOwner} back={isOwner ? { to: '/trips', label: 'My trips' } : { to: '/explore', label: 'Explore' }} />
 
+      {/* Like, share and send. Liking and link-sharing only make sense once a trip is posted. */}
+      <div className="mt-6 flex flex-wrap items-center gap-2">
+        {trip.is_public && <LikeButton tripId={id} liked={likes.data?.liked ?? false} count={likes.data?.count ?? 0} />}
+        {trip.is_public && <ShareButton path={`/trips/${id}`} title={trip.name} />}
+        {(trip.is_public || isOwner) && <SendTripButton tripId={id} isPrivate={!trip.is_public} />}
+      </div>
+
       {!isOwner && (
-        <div className="mt-6 flex flex-wrap items-center gap-3">
+        <div className="mt-4 flex flex-wrap items-center gap-3">
           <CopyTripButton tripId={id} label="Save a copy to my trips" />
         </div>
       )}
@@ -88,7 +102,7 @@ export function TripDetailPage() {
         <>
           <label className="mt-6 flex min-h-11 items-center gap-2 text-sm">
             <input type="checkbox" className="size-4" checked={pendingPublic ?? trip.is_public} disabled={toggling} onChange={(e) => onTogglePublic(e.target.checked)} />
-            Public (visible to everyone on Explore)
+            Public (posted on Explore, where everyone can see, like and comment)
           </label>
           <ShareLink tripId={id} />
 
@@ -122,6 +136,7 @@ export function TripDetailPage() {
           {error}
         </p>
       )}
+      {trip.is_public && <Comments tripId={id} tripOwnerId={trip.user_id} />}
     </div>
   )
 }

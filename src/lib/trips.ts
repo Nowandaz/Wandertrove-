@@ -151,10 +151,12 @@ export interface PublicTripSearch {
   to?: string | null
   /** Only trips by this person. */
   username?: string | null
+  /** Only trips by people the signed-in user is connected with. */
+  connectionsOnly?: boolean
 }
 
 /** Public trips matching a search of trip names, locations and stop names. */
-export async function listPublicTrips({ query = '', page = 1, sort = 'newest', from = null, to = null, username = null }: PublicTripSearch) {
+export async function listPublicTrips({ query = '', page = 1, sort = 'newest', from = null, to = null, username = null, connectionsOnly = false }: PublicTripSearch) {
   const [offset] = pageRange(page)
   const { data, error } = await supabase.rpc('search_public_trips', {
     p_query: query.trim(),
@@ -164,6 +166,7 @@ export async function listPublicTrips({ query = '', page = 1, sort = 'newest', f
     p_username: username,
     p_limit: PAGE_SIZE,
     p_offset: offset,
+    p_connections: connectionsOnly,
   })
   if (error) throw error
   // The total comes back on every row. A page past the end has no rows, so the total is unknown there.
@@ -171,6 +174,15 @@ export async function listPublicTrips({ query = '', page = 1, sort = 'newest', f
 }
 
 export type PublicTrip = Awaited<ReturnType<typeof listPublicTrips>>['trips'][number]
+
+/** The signed-in user's trips for a picker (posting to Explore, sending in a message), newest first. */
+export async function listMyTripChoices(userId: string, onlyPrivate = false) {
+  let q = supabase.from('trips').select('id, name, start_date, end_date, is_public, locations(name)').eq('user_id', userId)
+  if (onlyPrivate) q = q.eq('is_public', false)
+  const { data, error } = await q.order('created_at', { ascending: false }).limit(50)
+  if (error) throw error
+  return data
+}
 
 /** Saves a private copy of a trip into the signed-in user's list and returns the new trip's id. */
 export async function copyTrip(id: string, shareToken?: string): Promise<string> {
