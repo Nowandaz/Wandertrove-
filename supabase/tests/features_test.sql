@@ -18,13 +18,13 @@ insert into auth.users (id, raw_user_meta_data) values
 -- ---------- stop details ----------
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
 select public.create_trip('Rift Valley weekend', 'Nakuru', '2027-01-10', '2027-01-12', 'private notes', false,
-  '[{"name":"Naivasha","type":"food","stop_date":"2027-01-10","notes":"Lunch by the lake"},
-    {"name":"Hidden_Falls 100%","type":"sight","stop_date":"","notes":""}]', '{"name":" Nairobi ","lat":-1.286,"lng":36.817}', '{"name":"Nakuru town"}') as trip_id \gset
+  '[{"name":"Naivasha","type":"food","day":2,"notes":"Lunch by the lake"},
+    {"name":"Hidden_Falls 100%","type":"sight","day":"","notes":""}]', '{"name":" Nairobi ","lat":-1.286,"lng":36.817}', '{"name":"Nakuru town"}') as trip_id \gset
 select set_config('t.trip', :'trip_id', true);
-select pg_temp.expect('stop date and note saved',
-  (select stop_date = '2027-01-10' and notes = 'Lunch by the lake' from public.stop_points where name = 'Naivasha'));
+select pg_temp.expect('stop day and note saved',
+  (select day_number = 2 and notes = 'Lunch by the lake' from public.stop_points where name = 'Naivasha'));
 select pg_temp.expect('empty details are stored as nothing',
-  (select stop_date is null and notes is null from public.stop_points where name like 'Hidden%'));
+  (select day_number is null and notes is null from public.stop_points where name like 'Hidden%'));
 select pg_temp.expect('start point saved with its position, end point with a name only',
   (select start_name = 'Nairobi' and start_lat = -1.286 and start_lng = 36.817 and end_name = 'Nakuru town' and end_lat is null and end_lng is null
    from public.trips where id = :'trip_id'));
