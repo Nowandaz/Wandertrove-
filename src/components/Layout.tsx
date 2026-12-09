@@ -25,6 +25,9 @@ export function Layout() {
   }, [pathname])
 
   async function logOut() {
+    // Step onto a public page first. Otherwise, logging out from a protected page makes the route
+    // guard remember that page, and the next login returns there instead of starting at My trips.
+    navigate('/', { replace: true })
     await supabase.auth.signOut()
     navigate('/login', { replace: true })
   }
