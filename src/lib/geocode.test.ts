@@ -78,4 +78,16 @@ describe('findPlace', () => {
     await vi.advanceTimersByTimeAsync(5000)
     expect(await outcome).toMatch(/busy right now/)
   })
+
+  it('looks in Kenya first, and only then in the rest of the world', async () => {
+    vi.useFakeTimers()
+    const fetchMock = stubFetch([], [], [{ lat: '48.858', lon: '2.294', display_name: 'Eiffel Tower, Paris' }])
+    const promise = findPlace('Eiffel Tower', 'Paris')
+    // Earlier tests moved the pretend clock forward, so allow plenty of pretend time.
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(await promise).toEqual({ lat: 48.858, lng: 2.294, label: 'Eiffel Tower, Paris' })
+    const calls = fetchMock.mock.calls.map((c) => new URL(c[0]).searchParams)
+    expect(calls.map((c) => c.get('countrycodes'))).toEqual(['ke', 'ke', null])
+    expect(calls.map((c) => c.get('q'))).toEqual(['Eiffel Tower, Paris', 'Eiffel Tower', 'Eiffel Tower'])
+  })
 })

@@ -27,7 +27,7 @@ describe('loginSchema', () => {
   })
 })
 
-const DETAILS = { stopDate: '', notes: '' }
+const DETAILS = { day: '', notes: '', photos: [] as string[] }
 
 describe('tripSchema', () => {
   const trip = {
@@ -83,12 +83,19 @@ describe('tripSchema stop details', () => {
   const base = { name: 'T', location: 'L', startDate: '2027-01-10', endDate: '2027-01-12', notes: '', isPublic: false, start: { name: '', lat: null, lng: null }, end: { name: '', lat: null, lng: null } }
   const withStop = (details: Partial<typeof DETAILS>) => ({ ...base, stops: [{ name: 'Naivasha', type: 'food' as const, lat: null, lng: null, ...DETAILS, ...details }] })
   it('accepts a day during the trip and a note', () => {
-    expect(tripSchema.safeParse(withStop({ stopDate: '2027-01-11', notes: 'Lunch' })).success).toBe(true)
+    expect(tripSchema.safeParse(withStop({ day: '2', notes: 'Lunch' })).success).toBe(true)
   })
   it('rejects a day outside the trip, and points at the right field', () => {
-    const r = tripSchema.safeParse(withStop({ stopDate: '2027-01-13' }))
+    const r = tripSchema.safeParse(withStop({ day: '4' }))
     expect(r.success).toBe(false)
-    expect(r.error?.issues[0].path).toEqual(['stops', 0, 'stopDate'])
+    expect(r.error?.issues[0].path).toEqual(['stops', 0, 'day'])
+  })
+  it('accepts a trip without dates, where any day number goes', () => {
+    const idea = { ...withStop({ day: '12' }), startDate: '', endDate: '' }
+    expect(tripSchema.safeParse(idea).success).toBe(true)
+    expect(tripSchema.safeParse({ ...idea, endDate: '2027-01-12' }).success).toBe(false)
+    expect(tripSchema.safeParse({ ...idea, stops: [{ ...idea.stops[0], day: '0' }] }).success).toBe(false)
+    expect(tripSchema.safeParse({ ...idea, stops: [{ ...idea.stops[0], day: '2.5' }] }).success).toBe(false)
   })
   it('accepts a stop type the user typed, but not an empty or very long one', () => {
     const typed = (type: string) => ({ ...base, stops: [{ name: 'Naivasha', type, lat: null, lng: null, ...DETAILS }] })

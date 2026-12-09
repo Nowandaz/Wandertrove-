@@ -1,6 +1,7 @@
 import { lazy, Suspense, useMemo, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { formatDate } from '../lib/dates'
+import { dateOfDay, formatDate, formatRange } from '../lib/dates'
+import { photoUrl } from '../lib/photos'
 import { formatKm } from '../lib/distance'
 import { buildRoute } from '../lib/route'
 import { stopTypeLabel } from '../lib/schemas'
@@ -33,6 +34,8 @@ export function TripView({ trip, isOwner, back, banner }: Props) {
   const legs = route.stopLegs
   const totalKm = route.totalKm
   const unmapped = route.places - route.placed
+  // For a trip without dates: how many days its stops are spread over.
+  const days = Math.max(0, ...trip.stop_points.map((s) => s.day_number ?? 0))
 
   return (
     <>
@@ -40,7 +43,7 @@ export function TripView({ trip, isOwner, back, banner }: Props) {
         &larr; {back.label}
       </Link>
       <div className="mt-2 flex items-start justify-between gap-2">
-        <h1 className="min-w-0 text-2xl font-bold break-words">{trip.name}</h1>
+        <h1 className="page-title min-w-0 break-words">{trip.name}</h1>
         {trip.is_public && <span className="badge-public mt-1.5">Public</span>}
       </div>
       {!isOwner && trip.profiles && (
@@ -53,13 +56,19 @@ export function TripView({ trip, isOwner, back, banner }: Props) {
       )}
       {banner}
       <dl className="mt-4 space-y-1">
-        <div className="flex gap-2"><dt className="font-medium">Location:</dt><dd className="min-w-0 break-words">{trip.locations?.name}</dd></div>
-        <div className="flex gap-2"><dt className="font-medium">Start:</dt><dd>{formatDate(trip.start_date)}</dd></div>
-        <div className="flex gap-2"><dt className="font-medium">End:</dt><dd>{formatDate(trip.end_date)}</dd></div>
-        {trip.start_name && <div className="flex gap-2"><dt className="font-medium">Starts at:</dt><dd className="min-w-0 break-words" data-route-start>{trip.start_name}</dd></div>}
+        <div className="flex gap-2"><dt className="shrink-0 font-medium">Location:</dt><dd className="min-w-0 break-words">{trip.locations?.name}</dd></div>
+        {trip.start_date && trip.end_date ? (
+          <>
+            <div className="flex gap-2"><dt className="shrink-0 font-medium">Start:</dt><dd>{formatDate(trip.start_date)}</dd></div>
+            <div className="flex gap-2"><dt className="shrink-0 font-medium">End:</dt><dd>{formatDate(trip.end_date)}</dd></div>
+          </>
+        ) : (
+          <div className="flex gap-2"><dt className="shrink-0 font-medium">Dates:</dt><dd data-no-dates>{formatRange(null, null)}{days ? ` · ${days} ${days === 1 ? 'day' : 'days'} planned` : ''}</dd></div>
+        )}
+        {trip.start_name && <div className="flex gap-2"><dt className="shrink-0 font-medium">Starts at:</dt><dd className="min-w-0 break-words" data-route-start>{trip.start_name}</dd></div>}
         {trip.end_name && (
           <div className="flex gap-2">
-            <dt className="font-medium">Ends at:</dt>
+            <dt className="shrink-0 font-medium">Ends at:</dt>
             <dd className="min-w-0 break-words" data-route-end>
               {trip.end_name}
               {route.endLeg != null && <span className="text-sm text-stone-600"> &middot; {formatKm(route.endLeg)} from the previous place on the map</span>}
@@ -81,12 +90,23 @@ export function TripView({ trip, isOwner, back, banner }: Props) {
                   {i + 1}. <span data-stop-name>{s.name}</span>
                 </span>{' '}
                 <span className="text-sm text-stone-600">({stopTypeLabel(s.type)})</span>
-                {(s.stop_date || legs[i] != null) && (
+                {(s.day_number || legs[i] != null) && (
                   <p className="text-sm text-stone-600">
-                    {[s.stop_date && formatDate(s.stop_date), legs[i] != null && `${formatKm(legs[i]!)} from the previous place on the map`].filter(Boolean).join(' · ')}
+                    {[s.day_number && `Day ${s.day_number}${trip.start_date ? ` (${formatDate(dateOfDay(trip.start_date, s.day_number))})` : ''}`, legs[i] != null && `${formatKm(legs[i]!)} from the previous place on the map`].filter(Boolean).join(' · ')}
                   </p>
                 )}
                 {s.notes && <p className="mt-1 text-sm whitespace-pre-wrap">{s.notes}</p>}
+                {s.photos?.length > 0 && (
+                  <ul className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
+                    {s.photos.map((path, n) => (
+                      <li key={path}>
+                        <a href={photoUrl(path)} target="_blank" rel="noreferrer" className="block">
+                          <img src={photoUrl(path)} alt={`Picture ${n + 1} of ${s.name}`} loading="lazy" className="aspect-square w-full rounded-lg object-cover transition hover:opacity-90" />
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </li>
             )
           })}

@@ -3,7 +3,7 @@ import { PAGE_SIZE, pageRange, type Sort } from './search'
 import type { TripFormValues } from './schemas'
 import { supabase } from './supabase'
 
-const STOP_COLUMNS = 'id, position, name, type, lat, lng, stop_date, notes'
+const STOP_COLUMNS = 'id, position, name, type, lat, lng, day_number, notes, photos'
 // Each related table is named together with the link to follow ("!<foreign key>"). Without that, the
 // database API refuses the request as ambiguous, because trips and profiles are also linked through
 // likes, comments and messages.
@@ -16,8 +16,9 @@ export interface TripStop {
   type: string
   lat: number | null
   lng: number | null
-  stop_date: string | null
+  day_number: number | null
   notes: string | null
+  photos: string[]
 }
 
 /** A trip with everything needed to show it. Both getTrip and getSharedTrip return this shape. */
@@ -25,8 +26,8 @@ export interface TripDetail {
   id: string
   user_id: string
   name: string
-  start_date: string
-  end_date: string
+  start_date: string | null
+  end_date: string | null
   notes: string | null
   is_public: boolean
   updated_at: string
@@ -51,6 +52,9 @@ export class TripChangedError extends Error {
 
 export type TripsTab = 'upcoming' | 'past'
 
+/** Upcoming also holds trips without dates yet. */
+const upcomingFilter = (today: string) => `end_date.gte.${today},end_date.is.null`
+
 /** One page of the signed-in user's trips. Upcoming = not finished yet, soonest first; past = most recent first. */
 export async function listMyTrips({ userId, tab, page, today }: { userId: string; tab: TripsTab; page: number; today: string }) {
   const [from, to] = pageRange(page)
@@ -58,7 +62,7 @@ export async function listMyTrips({ userId, tab, page, today }: { userId: string
     .from('trips')
     .select('id, name, start_date, end_date, is_public, locations!trips_location_id_fkey(name)', { count: 'exact' })
     .eq('user_id', userId)
-  q = tab === 'upcoming' ? q.gte('end_date', today).order('start_date', { ascending: true }) : q.lt('end_date', today).order('start_date', { ascending: false })
+  q = tab === 'upcoming' ? q.or(upcomingFilter(today)).order('start_date', { ascending: true, nullsFirst: false }) : q.lt('end_date', today).order('start_date', { ascending: false })
   const { data, error, count } = await q.order('created_at', { ascending: false }).range(from, to)
   if (error) throw error
   return { trips: data, count: count ?? 0 }
@@ -68,7 +72,7 @@ export async function listMyTrips({ userId, tab, page, today }: { userId: string
 export async function countMyTrips(userId: string, today: string) {
   const count = async (tab: TripsTab) => {
     const q = supabase.from('trips').select('id', { count: 'exact', head: true }).eq('user_id', userId)
-    const { count, error } = await (tab === 'upcoming' ? q.gte('end_date', today) : q.lt('end_date', today))
+    const { count, error } = await (tab === 'upcoming' ? q.or(upcomingFilter(today)) : q.lt('end_date', today))
     if (error) throw error
     return count ?? 0
   }
@@ -97,8 +101,8 @@ function toRpcArgs(v: TripFormValues) {
     p_end_point: toPoint(v.end),
     p_name: v.name.trim(),
     p_location: v.location.trim(),
-    p_start: v.startDate,
-    p_end: v.endDate,
+    p_start: v.startDate || null,
+    p_end: v.endDate || null,
     p_notes: v.notes.trim() || null,
     p_is_public: v.isPublic,
     p_stops: v.stops.map((s) => ({
@@ -106,8 +110,9 @@ function toRpcArgs(v: TripFormValues) {
       type: s.type.trim(),
       lat: s.lat,
       lng: s.lng,
-      stop_date: s.stopDate || null,
+      day: s.day ? Number(s.day) : null,
       notes: s.notes.trim() || null,
+      photos: s.photos,
     })),
   }
 }
@@ -136,8 +141,8 @@ export function tripToFormValues(t: TripDetail): TripFormValues {
   return {
     name: t.name,
     location: t.locations?.name ?? '',
-    startDate: t.start_date,
-    endDate: t.end_date,
+    startDate: t.start_date ?? '',
+    endDate: t.end_date ?? '',
     notes: t.notes ?? '',
     isPublic: t.is_public,
     start: { name: t.start_name ?? '', lat: t.start_lat, lng: t.start_lng },
@@ -147,8 +152,9 @@ export function tripToFormValues(t: TripDetail): TripFormValues {
       type: s.type,
       lat: s.lat,
       lng: s.lng,
-      stopDate: s.stop_date ?? '',
+      day: s.day_number ? String(s.day_number) : '',
       notes: s.notes ?? '',
+      photos: s.photos ?? [],
     })),
   }
 }
@@ -238,3 +244,14 @@ export async function getSharedTrip(token: string): Promise<TripDetail | null> {
   if (error) throw error
   return (data as TripDetail | null) ?? null
 }
+
+// ---------- Trips on a map ----------
+
+/** One pin per trip that has a place on the map. mine = the signed-in user's trips; otherwise public trips. */
+export async function listTripPins(mine: boolean) {
+  const { data, error } = await supabase.rpc('trip_map_pins', { p_mine: mine })
+  if (error) throw error
+  return data
+}
+
+export type TripPin = Awaited<ReturnType<typeof listTripPins>>[number]

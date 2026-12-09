@@ -7,9 +7,10 @@ import { useFieldArray, useForm, useWatch } from 'react-hook-form'
 import { formatKm } from '../lib/distance'
 import { findPlace, shortPlaceName } from '../lib/geocode'
 import { buildRoute } from '../lib/route'
-import { EMPTY_POINT, EMPTY_STOP, isPresetStopType, MAX_STOPS, STOP_TYPE_MAX, STOP_TYPES, STOP_TYPE_LABELS, tripSchema, type TripFormValues } from '../lib/schemas'
+import { EMPTY_POINT, EMPTY_STOP, isPresetStopType, MAX_DAY, MAX_STOPS, STOP_TYPE_MAX, STOP_TYPES, STOP_TYPE_LABELS, tripDays, tripSchema, type TripFormValues } from '../lib/schemas'
 import { Field } from './Field'
 import { Spinner } from './Spinner'
+import { StopPhotos } from './StopPhotos'
 
 // Leaflet is only downloaded when someone opens the map to place a pin.
 const PinPicker = lazy(() => import('./PinPicker'))
@@ -207,6 +208,7 @@ export function TripForm({ initialValues = EMPTY, submitLabel, onSubmit, serverE
     setAnnouncement(`${placeLabel(key)} taken off the map.`)
   }
 
+  const days = tripDays(startDate, endDate)
   // The route as it stands, for the preview map at the bottom.
   const route = buildRoute(startPoint, stops ?? [], endPoint)
   const mapPoints = route.points
@@ -276,9 +278,12 @@ export function TripForm({ initialValues = EMPTY, submitLabel, onSubmit, serverE
     <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
       <Field label="Trip name" autoComplete="off" error={errors.name} {...register('name')} />
       <Field label="Location" autoComplete="off" error={errors.location} {...register('location')} />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Start date" type="date" error={errors.startDate} {...register('startDate')} />
-        <Field label="End date" type="date" error={errors.endDate} {...register('endDate')} />
+      <div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Start date" type="date" error={errors.startDate} {...register('startDate')} />
+          <Field label="End date" type="date" error={errors.endDate} {...register('endDate')} />
+        </div>
+        <p className="mt-1 text-sm text-stone-600">Dates are optional. Leave them empty to share a trip idea, and give each stop a day (Day 1, Day 2) instead.</p>
       </div>
 
       <fieldset className="space-y-2">
@@ -318,8 +323,8 @@ export function TripForm({ initialValues = EMPTY, submitLabel, onSubmit, serverE
               const stop = stops?.[i]
               const position = positionOf(stop)
               const stopErrors = errors.stops?.[i]
-              const hasDetails = !!(stop?.stopDate || stop?.notes)
-              const showDetails = detailsOpen[field.id] ?? (hasDetails || !!(stopErrors?.stopDate || stopErrors?.notes))
+              const hasDetails = !!(stop?.day || stop?.notes || stop?.photos?.length)
+              const showDetails = detailsOpen[field.id] ?? (hasDetails || !!(stopErrors?.day || stopErrors?.notes))
               const typeValue = stop?.type ?? ''
               const typingOwn = customType[field.id] ?? (typeValue !== '' && !isPresetStopType(typeValue))
               // Open the hand-placement map near the last place before this one that has a position.
@@ -403,7 +408,17 @@ export function TripForm({ initialValues = EMPTY, submitLabel, onSubmit, serverE
                       {/* Kept in the page (just hidden) when closed, so what was typed is never lost. */}
                       <div hidden={!showDetails} className="mt-3 space-y-3 border-t border-stone-200 pt-3">
                         <div className="sm:max-w-xs">
-                          <Field label={`Day of stop ${i + 1}`} type="date" min={startDate || undefined} max={endDate || undefined} error={stopErrors?.stopDate} {...register(`stops.${i}.stopDate`)} />
+                          <Field
+                            label={`Day of stop ${i + 1}`}
+                            type="number"
+                            inputMode="numeric"
+                            min={1}
+                            max={days ?? MAX_DAY}
+                            placeholder="1"
+                            hint={days ? `Day 1 to ${days} of the trip.` : 'Which day of the trip: 1 for Day 1, 2 for Day 2.'}
+                            error={stopErrors?.day}
+                            {...register(`stops.${i}.day`)}
+                          />
                         </div>
                         <div>
                           <label htmlFor={`stops.${i}.notes`} className="block text-sm font-medium">
@@ -423,6 +438,7 @@ export function TripForm({ initialValues = EMPTY, submitLabel, onSubmit, serverE
                             </p>
                           )}
                         </div>
+                        <StopPhotos what={`stop ${i + 1}`} photos={stop?.photos ?? []} onChange={(photos) => setValue(`stops.${i}.photos`, photos, { shouldDirty: true })} />
                       </div>
                     </>
                   )}

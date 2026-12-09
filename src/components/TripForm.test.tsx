@@ -13,7 +13,7 @@ vi.mock('./StopMap', () => ({ default: ({ stops }: { stops: { pin: string }[] })
 
 // Messages are also copied into a hidden region for screen readers; match the one on screen.
 const VISIBLE = { ignore: '.sr-only' }
-const NO_DETAILS = { stopDate: '', notes: '' }
+const NO_DETAILS = { day: '', notes: '', photos: [] as string[] }
 
 afterEach(() => {
   cleanup()
@@ -157,19 +157,42 @@ describe('TripForm', () => {
     await user.click(screen.getByRole('button', { name: 'Add stop' }))
     await user.type(screen.getByLabelText('Stop 1 name'), 'Naivasha')
     await user.click(screen.getByRole('button', { name: 'Show details for stop 1' }))
-    fireEvent.change(screen.getByLabelText('Day of stop 1'), { target: { value: '2027-03-01' } })
+    fireEvent.change(screen.getByLabelText('Day of stop 1'), { target: { value: '4' } })
     await user.type(screen.getByLabelText('Note for stop 1'), 'Lunch by the lake')
     expect(screen.queryByLabelText('Link for stop 1')).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Save trip' }))
-    expect(await screen.findByText('Pick a day during the trip')).toBeTruthy()
+    expect(await screen.findByText('This trip is 3 days long')).toBeTruthy()
     expect(onSubmit).not.toHaveBeenCalled()
 
-    fireEvent.change(screen.getByLabelText('Day of stop 1'), { target: { value: '2027-01-11' } })
+    fireEvent.change(screen.getByLabelText('Day of stop 1'), { target: { value: '2' } })
     await user.click(screen.getByRole('button', { name: 'Save trip' }))
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
     expect(onSubmit.mock.calls[0][0].stops).toEqual([
-      { name: 'Naivasha', type: 'food', lat: null, lng: null, stopDate: '2027-01-11', notes: 'Lunch by the lake' },
+      { name: 'Naivasha', type: 'food', lat: null, lng: null, day: '2', notes: 'Lunch by the lake', photos: [] },
     ])
+  })
+
+  it('saves a trip idea without dates, with stops on Day 1, Day 2', async () => {
+    const { onSubmit, user } = setup()
+    await user.type(screen.getByLabelText('Trip name'), 'Coast idea')
+    await user.type(screen.getByLabelText('Location'), 'Mombasa')
+    await user.click(screen.getByRole('button', { name: 'Add stop' }))
+    await user.type(screen.getByLabelText('Stop 1 name'), 'Diani')
+    await user.click(screen.getByRole('button', { name: 'Show details for stop 1' }))
+    fireEvent.change(screen.getByLabelText('Day of stop 1'), { target: { value: '9' } })
+    await user.click(screen.getByRole('button', { name: 'Save trip' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ startDate: '', endDate: '', stops: [{ name: 'Diani', day: '9' }] })
+  })
+
+  it('asks for both dates when only one is given', async () => {
+    const { onSubmit, user } = setup()
+    await user.type(screen.getByLabelText('Trip name'), 'Half dated')
+    await user.type(screen.getByLabelText('Location'), 'Mombasa')
+    fireEvent.change(screen.getByLabelText('Start date'), { target: { value: '2027-01-10' } })
+    await user.click(screen.getByRole('button', { name: 'Save trip' }))
+    expect(await screen.findByText('Pick an end date too, or clear the start date')).toBeTruthy()
+    expect(onSubmit).not.toHaveBeenCalled()
   })
 
   it('lets a stop have a type the user types themselves', async () => {
