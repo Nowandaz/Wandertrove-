@@ -16,7 +16,7 @@ export type Conversation = Awaited<ReturnType<typeof listConversations>>[number]
 export async function listMessages(me: string, other: string, limit = THREAD_PAGE) {
   const { data, error } = await supabase
     .from('messages')
-    .select('id, sender_id, recipient_id, body, trip_id, created_at, read_at, trips(id, name, start_date, end_date, is_public, locations(name))')
+    .select('id, sender_id, recipient_id, body, trip_id, created_at, read_at, trips!messages_trip_id_fkey(id, name, start_date, end_date, is_public, locations!trips_location_id_fkey(name))')
     .or(`and(sender_id.eq.${me},recipient_id.eq.${other}),and(sender_id.eq.${other},recipient_id.eq.${me})`)
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })

@@ -5,7 +5,10 @@ import { supabase } from './supabase'
 import type { StopType } from './database.types'
 
 const STOP_COLUMNS = 'id, position, name, type, lat, lng, stop_date, notes, url'
-const TRIP_SELECT = `*, locations(name), profiles(username, display_name), stop_points(${STOP_COLUMNS})`
+// Each related table is named together with the link to follow ("!<foreign key>"). Without that, the
+// database API refuses the request as ambiguous, because trips and profiles are also linked through
+// likes, comments and messages.
+const TRIP_SELECT = `*, locations!trips_location_id_fkey(name), profiles!trips_user_id_fkey(username, display_name), stop_points!stop_points_trip_id_fkey(${STOP_COLUMNS})`
 
 export interface TripStop {
   id: number
@@ -49,7 +52,7 @@ export async function listMyTrips({ userId, tab, page, today }: { userId: string
   const [from, to] = pageRange(page)
   let q = supabase
     .from('trips')
-    .select('id, name, start_date, end_date, is_public, locations(name)', { count: 'exact' })
+    .select('id, name, start_date, end_date, is_public, locations!trips_location_id_fkey(name)', { count: 'exact' })
     .eq('user_id', userId)
   q = tab === 'upcoming' ? q.gte('end_date', today).order('start_date', { ascending: true }) : q.lt('end_date', today).order('start_date', { ascending: false })
   const { data, error, count } = await q.order('created_at', { ascending: false }).range(from, to)
@@ -177,7 +180,7 @@ export type PublicTrip = Awaited<ReturnType<typeof listPublicTrips>>['trips'][nu
 
 /** The signed-in user's trips for a picker (posting to Explore, sending in a message), newest first. */
 export async function listMyTripChoices(userId: string, onlyPrivate = false) {
-  let q = supabase.from('trips').select('id, name, start_date, end_date, is_public, locations(name)').eq('user_id', userId)
+  let q = supabase.from('trips').select('id, name, start_date, end_date, is_public, locations!trips_location_id_fkey(name)').eq('user_id', userId)
   if (onlyPrivate) q = q.eq('is_public', false)
   const { data, error } = await q.order('created_at', { ascending: false }).limit(50)
   if (error) throw error

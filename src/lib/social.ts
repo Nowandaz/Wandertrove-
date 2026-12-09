@@ -42,7 +42,7 @@ export const COMMENT_MAX = 1000
 export async function listComments(tripId: string) {
   const { data, error } = await supabase
     .from('trip_comments')
-    .select('id, body, created_at, user_id, profiles(username, display_name, avatar_updated_at)')
+    .select('id, body, created_at, user_id, profiles!trip_comments_user_id_fkey(username, display_name, avatar_updated_at)')
     .eq('trip_id', tripId)
     .order('created_at', { ascending: true })
     .order('id', { ascending: true })
