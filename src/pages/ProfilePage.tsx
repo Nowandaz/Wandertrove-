@@ -2,12 +2,13 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
 import { Avatar } from '../components/Avatar'
 import { Field } from '../components/Field'
 import { Spinner } from '../components/Spinner'
 import { validateAvatarFile } from '../lib/avatar'
-import { getProfile, removeAvatar, updateProfile, uploadAvatar } from '../lib/profile'
+import { avatarUrl, deleteAccount, getProfile, removeAvatar, updateProfile, uploadAvatar } from '../lib/profile'
 import { passwordSchema, profileSchema, type PasswordValues, type ProfileValues } from '../lib/schemas'
 import { supabase } from '../lib/supabase'
 import { usePageTitle } from '../lib/usePageTitle'
@@ -23,10 +24,16 @@ export function ProfilePage() {
 
   return (
     <div className="space-y-8">
-      <h1 className="text-2xl font-bold">Profile</h1>
-      <AvatarSection userId={userId} name={profile.display_name} url={profile.avatar_url} />
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h1 className="text-2xl font-bold">Profile</h1>
+        <Link to={`/u/${profile.username}`} className="link text-sm">
+          View your public page
+        </Link>
+      </div>
+      <AvatarSection userId={userId} name={profile.display_name} url={avatarUrl(userId, profile.avatar_updated_at)} />
       <DetailsForm userId={userId} email={user?.email} initial={{ username: profile.username, displayName: profile.display_name }} />
       <PasswordForm />
+      <DeleteAccount userId={userId} username={profile.username} />
     </div>
   )
 }
@@ -160,5 +167,69 @@ function PasswordForm() {
         {isSubmitting ? 'Changing...' : 'Change password'}
       </button>
     </form>
+  )
+}
+
+function DeleteAccount({ userId, username }: { userId: string; username: string }) {
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const [typed, setTyped] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const matches = typed.trim().toLowerCase() === username.toLowerCase()
+
+  async function onDelete() {
+    setBusy(true)
+    setError(null)
+    try {
+      await deleteAccount(userId)
+      navigate('/', { replace: true })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not delete the account')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="max-w-sm border-t border-stone-300 pt-6">
+      <h2 id="delete-h" className="font-semibold">
+        Delete account
+      </h2>
+      <p className="mt-1 text-sm text-stone-600">Removes your account, profile picture, and every trip, stop and share link you have made. This cannot be undone.</p>
+      {!open ? (
+        <button type="button" onClick={() => setOpen(true)} className="btn btn-danger mt-3">
+          Delete my account
+        </button>
+      ) : (
+        <form
+          aria-labelledby="delete-h"
+          className="mt-3 space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (matches && !busy) void onDelete()
+          }}
+        >
+          <div>
+            <label htmlFor="delete-confirm" className="block text-sm font-medium">
+              Type your username ({username}) to confirm
+            </label>
+            <input id="delete-confirm" autoFocus autoComplete="off" autoCapitalize="none" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} className="input" />
+          </div>
+          {error && (
+            <p role="alert" className="text-sm text-red-700">
+              {error}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <button disabled={!matches || busy} className="btn bg-red-700 text-white hover:bg-red-800">
+              {busy ? 'Deleting...' : 'Delete everything for good'}
+            </button>
+            <button type="button" disabled={busy} onClick={() => { setOpen(false); setTyped('') }} className="btn btn-secondary">
+              Keep my account
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
   )
 }

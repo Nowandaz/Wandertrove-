@@ -1,19 +1,43 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
+import { Pager } from '../components/Pager'
 import { Spinner } from '../components/Spinner'
-import { formatRange } from '../lib/dates'
-import { listMyTrips } from '../lib/trips'
+import { formatRange, todayIso } from '../lib/dates'
+import { parsePage, totalPages } from '../lib/search'
+import { countMyTrips, listMyTrips, type TripsTab } from '../lib/trips'
 import { usePageTitle } from '../lib/usePageTitle'
+
+const TABS: { id: TripsTab; label: string }[] = [
+  { id: 'upcoming', label: 'Upcoming' },
+  { id: 'past', label: 'Past' },
+]
 
 export function TripsPage() {
   const { user } = useAuth()
+  const userId = user!.id
   usePageTitle('My trips')
-  const { data: trips, isPending, error } = useQuery({
-    queryKey: ['trips', user?.id],
-    queryFn: () => listMyTrips(user!.id),
-    enabled: !!user,
+  const [params, setParams] = useSearchParams()
+  const tab: TripsTab = params.get('show') === 'past' ? 'past' : 'upcoming'
+  const page = parsePage(params.get('page'))
+  const today = todayIso()
+
+  const counts = useQuery({ queryKey: ['trips', userId, 'counts', today], queryFn: () => countMyTrips(userId, today) })
+  const { data, isPending, isPlaceholderData, error } = useQuery({
+    queryKey: ['trips', userId, tab, page, today],
+    queryFn: () => listMyTrips({ userId, tab, page, today }),
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === tab ? previous : undefined),
   })
+
+  function go(nextTab: TripsTab, nextPage = 1) {
+    const p = new URLSearchParams()
+    if (nextTab === 'past') p.set('show', 'past')
+    if (nextPage > 1) p.set('page', String(nextPage))
+    setParams(p)
+  }
+
+  const noTripsAtAll = counts.data ? counts.data.upcoming + counts.data.past === 0 : false
+  const other: TripsTab = tab === 'upcoming' ? 'past' : 'upcoming'
 
   return (
     <div>
@@ -24,23 +48,52 @@ export function TripsPage() {
         </Link>
       </div>
 
+      {!noTripsAtAll && (
+        <nav aria-label="Which trips to show" className="mb-4 flex gap-2 border-b border-stone-300">
+          {TABS.map((t) => (
+            <Link
+              key={t.id}
+              to={t.id === 'past' ? '/trips?show=past' : '/trips'}
+              aria-current={tab === t.id ? 'page' : undefined}
+              className="-mb-px inline-flex min-h-11 items-center border-b-2 border-transparent px-3 text-stone-600 hover:text-stone-900 aria-[current=page]:border-amber-800 aria-[current=page]:font-semibold aria-[current=page]:text-amber-900"
+            >
+              {t.label}
+              {counts.data ? ` (${counts.data[t.id]})` : ''}
+            </Link>
+          ))}
+        </nav>
+      )}
+
       {isPending && <Spinner />}
       {error && (
         <p role="alert" className="text-red-700">
           Could not load your trips: {error.message}
         </p>
       )}
-      {trips?.length === 0 && (
+      {noTripsAtAll && <p className="empty">No trips yet. Plan your first one with &ldquo;Add trip&rdquo;.</p>}
+      {!noTripsAtAll && data && data.trips.length === 0 && (
         <p className="empty">
-          No trips yet. Plan your first one with &ldquo;Add trip&rdquo;.
+          {page > 1 ? `There is no page ${page}. ` : tab === 'upcoming' ? 'Nothing coming up. ' : 'No past trips. '}
+          {page > 1 ? (
+            <button type="button" onClick={() => go(tab)} className="link cursor-pointer">
+              Go to the first page
+            </button>
+          ) : (
+            counts.data &&
+            counts.data[other] > 0 && (
+              <button type="button" onClick={() => go(other)} className="link cursor-pointer">
+                See your {other} trips
+              </button>
+            )
+          )}
         </p>
       )}
-      <ul className="space-y-3">
-        {trips?.map((t) => (
+      <ul aria-busy={isPlaceholderData} className={`space-y-3 ${isPlaceholderData ? 'opacity-60' : ''}`}>
+        {data?.trips.map((t) => (
           <li key={t.id}>
             <Link to={`/trips/${t.id}`} className="card block p-4 hover:border-amber-700">
               <div className="flex items-start justify-between gap-2">
-                <h2 className="font-semibold break-words">{t.name}</h2>
+                <h2 className="min-w-0 font-semibold break-words">{t.name}</h2>
                 {t.is_public && <span className="badge-public">Public</span>}
               </div>
               <p className="text-sm text-stone-600">
@@ -50,6 +103,7 @@ export function TripsPage() {
           </li>
         ))}
       </ul>
+      {data && data.trips.length > 0 && <Pager page={page} pages={totalPages(data.count)} onPage={(p) => go(tab, p)} />}
     </div>
   )
 }

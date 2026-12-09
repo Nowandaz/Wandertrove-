@@ -1,3 +1,5 @@
+import { useState } from 'react'
+
 interface Props {
   name: string
   url?: string | null
@@ -5,8 +7,10 @@ interface Props {
 }
 
 export function Avatar({ name, url, size = 40 }: Props) {
+  // If the picture cannot be loaded (deleted, or no connection), fall back to the initial.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
   const style = { width: size, height: size }
-  if (url) {
+  if (url && url !== failedUrl) {
     return (
       <img
         src={url}
@@ -14,8 +18,7 @@ export function Avatar({ name, url, size = 40 }: Props) {
         width={size}
         height={size}
         loading="lazy"
-        // The link is chosen by the profile's owner, so do not tell that server which page we are on.
-        referrerPolicy="no-referrer"
+        onError={() => setFailedUrl(url)}
         style={style}
         className="shrink-0 rounded-full border border-stone-300 object-cover"
       />

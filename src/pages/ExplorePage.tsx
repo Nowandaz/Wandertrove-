@@ -1,41 +1,107 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { Avatar } from '../components/Avatar'
+import { useSearchParams } from 'react-router-dom'
+import { useAuth } from '../auth/useAuth'
+import { Pager } from '../components/Pager'
+import { PostTrip } from '../components/PostTrip'
+import { PublicTripList } from '../components/PublicTripList'
 import { Spinner } from '../components/Spinner'
-import { formatRange } from '../lib/dates'
-import { parsePage, totalPages } from '../lib/search'
+import { isIsoDate } from '../lib/dates'
+import { parsePage, parseSort, SORT_LABELS, SORTS, totalPages, type Sort } from '../lib/search'
 import { listPublicTrips } from '../lib/trips'
 import { usePageTitle } from '../lib/usePageTitle'
 
+interface Filters {
+  q: string
+  sort: Sort
+  from: string | null
+  to: string | null
+  /** Only people I am connected with. */
+  mine: boolean
+  page: number
+}
+
 export function ExplorePage() {
+  // Everything lives in the address bar, so a search can be shared or bookmarked and Back works.
+  const { user } = useAuth()
   const [params, setParams] = useSearchParams()
-  const query = params.get('q') ?? ''
-  const page = parsePage(params.get('page'))
-  usePageTitle(query ? `Trips in "${query}"` : 'Explore trips')
+  const from = params.get('from')
+  const to = params.get('to')
+  const filters: Filters = {
+    q: params.get('q') ?? '',
+    sort: parseSort(params.get('sort')),
+    from: isIsoDate(from) ? from : null,
+    to: isIsoDate(to) ? to : null,
+    mine: !!user && params.get('show') === 'connections',
+    page: parsePage(params.get('page')),
+  }
+  const { q: query, sort, page } = filters
+  usePageTitle(query ? `Trips matching "${query}"` : 'Explore trips')
 
   const { data, isPending, isPlaceholderData, error } = useQuery({
-    queryKey: ['explore', query, page],
-    queryFn: () => listPublicTrips({ query, page }),
+    // The signed-in user is part of the key because each row says whether they liked it.
+    queryKey: ['explore', filters, user?.id ?? null],
+    queryFn: () => listPublicTrips({ query, page, sort, from: filters.from, to: filters.to, connectionsOnly: filters.mine }),
     placeholderData: (previous) => previous,
   })
 
-  function go(next: { q?: string; page?: number }) {
+  /** Change some filters. Anything except a page change goes back to page 1. */
+  function go(change: Partial<Filters>) {
+    const next = { ...filters, page: 1, ...change }
     const p = new URLSearchParams()
-    const q = next.q ?? query
-    if (q) p.set('q', q)
-    if ((next.page ?? 1) > 1) p.set('page', String(next.page))
+    if (next.q) p.set('q', next.q)
+    if (next.sort !== 'newest') p.set('sort', next.sort)
+    if (next.from) p.set('from', next.from)
+    if (next.to) p.set('to', next.to)
+    if (next.mine) p.set('show', 'connections')
+    if (next.page > 1) p.set('page', String(next.page))
     setParams(p)
   }
 
   const pages = data ? totalPages(data.count) : 1
-  // Someone followed a link to a page that no longer exists (trips were removed or made private).
-  const pastTheEnd = !!data && data.trips.length === 0 && data.count > 0
+  const filtered = !!(filters.from || filters.to)
+  const empty = !!data && data.trips.length === 0
 
   return (
     <div>
-      <h1 className="mb-4 text-2xl font-bold">Explore trips</h1>
-      <SearchForm query={query} onSearch={(q) => go({ q, page: 1 })} />
+      <h1 className="text-2xl font-bold">Explore trips</h1>
+      <p className="mb-4 text-stone-600">Trips people have posted. Like them, comment, share them, or post your own.</p>
+      {user && <PostTrip userId={user.id} />}
+      <SearchForm query={query} onSearch={(q) => go({ q })} />
+
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="col-span-2 sm:col-span-1">
+          <label htmlFor="sort" className="block text-sm font-medium">
+            Sort by
+          </label>
+          <select id="sort" value={sort} onChange={(e) => go({ sort: parseSort(e.target.value) })} className="input">
+            {SORTS.map((s) => (
+              <option key={s} value={s}>
+                {SORT_LABELS[s]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="from" className="block text-sm font-medium">
+            Happening from
+          </label>
+          <input id="from" type="date" value={filters.from ?? ''} max={filters.to ?? undefined} onChange={(e) => go({ from: e.target.value || null })} className="input" />
+        </div>
+        <div>
+          <label htmlFor="to" className="block text-sm font-medium">
+            Happening until
+          </label>
+          <input id="to" type="date" value={filters.to ?? ''} min={filters.from ?? undefined} onChange={(e) => go({ to: e.target.value || null })} className="input" />
+        </div>
+      </div>
+
+      {user && (
+        <label className="mb-4 flex min-h-11 items-center gap-2 text-sm">
+          <input type="checkbox" className="size-4" checked={filters.mine} onChange={(e) => go({ mine: e.target.checked })} />
+          Only people I am connected with
+        </label>
+      )}
 
       {isPending && <Spinner />}
       {error && (
@@ -43,50 +109,27 @@ export function ExplorePage() {
           Could not load trips: {error.message}
         </p>
       )}
-      {data && data.trips.length === 0 && !pastTheEnd && (
+      {empty && (
         <p className="empty">
-          {query ? `No public trips found for "${query}".` : 'No public trips yet. Be the first: make one of your trips public.'}
-        </p>
-      )}
-      {pastTheEnd && (
-        <p className="empty">
-          There is no page {page}.{' '}
-          <button type="button" onClick={() => go({ page: pages })} className="link cursor-pointer">
-            Go to the last page
-          </button>
+          {page > 1
+            ? `There is no page ${page}. `
+            : query
+              ? `No public trips found for "${query}"${filtered ? ' in those dates' : ''}. `
+              : filtered
+                ? 'No public trips in those dates. '
+                : filters.mine
+                  ? 'The people you are connected with have not posted any trips yet.'
+                  : 'No public trips yet. Be the first: post one of your trips.'}
+          {(page > 1 || filtered) && (
+            <button type="button" onClick={() => go(page > 1 ? { page: 1 } : { from: null, to: null })} className="link cursor-pointer">
+              {page > 1 ? 'Go to the first page' : 'Clear the dates'}
+            </button>
+          )}
         </p>
       )}
 
-      <ul aria-busy={isPlaceholderData} className={`space-y-3 ${isPlaceholderData ? 'opacity-60' : ''}`}>
-        {data?.trips.map((t) => (
-          <li key={t.id}>
-            <Link to={`/trips/${t.id}`} className="card flex items-center gap-3 p-4 hover:border-amber-700">
-              <Avatar name={t.profiles?.display_name ?? '?'} url={t.profiles?.avatar_url} />
-              <div className="min-w-0">
-                <h2 className="font-semibold break-words">{t.name}</h2>
-                <p className="text-sm break-words text-stone-600">
-                  {t.locations?.name} &middot; {formatRange(t.start_date, t.end_date)}
-                </p>
-                <p className="text-sm text-stone-600">by @{t.profiles?.username}</p>
-              </div>
-            </Link>
-          </li>
-        ))}
-      </ul>
-
-      {data && pages > 1 && !pastTheEnd && (
-        <nav aria-label="Pages" className="mt-4 flex items-center justify-between gap-2">
-          <button type="button" disabled={page <= 1} onClick={() => go({ page: page - 1 })} className="btn btn-sm btn-secondary">
-            Previous
-          </button>
-          <span aria-live="polite" className="text-sm">
-            Page {page} of {pages}
-          </span>
-          <button type="button" disabled={page >= pages} onClick={() => go({ page: page + 1 })} className="btn btn-sm btn-secondary">
-            Next
-          </button>
-        </nav>
-      )}
+      {data && <PublicTripList trips={data.trips} busy={isPlaceholderData} />}
+      {!empty && <Pager page={page} pages={pages} onPage={(p) => go({ page: p })} />}
     </div>
   )
 }
@@ -106,19 +149,12 @@ function SearchForm({ query, onSearch }: { query: string; onSearch: (q: string) 
         e.preventDefault()
         onSearch(text.trim())
       }}
-      className="mb-4 flex gap-2"
+      className="mb-3 flex gap-2"
     >
       <label htmlFor="q" className="sr-only">
-        Search by location
+        Search trips, places and stops
       </label>
-      <input
-        id="q"
-        type="search"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        placeholder="Search by location, e.g. Nanyuki"
-        className="input mt-0 min-w-0"
-      />
+      <input id="q" type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search trips, places and stops" className="input mt-0 min-w-0" />
       <button className="btn btn-primary">Search</button>
     </form>
   )

@@ -34,8 +34,19 @@ const stopSchema = z
     // Where the stop is on the map. Both empty means it has no pin.
     lat: z.number().min(-90).max(90).nullable(),
     lng: z.number().min(-180).max(180).nullable(),
+    // Optional details. Empty text means "not set".
+    stopDate: z.string(),
+    notes: z.string().max(1000, 'Stop notes are limited to 1000 characters'),
+    url: z
+      .string()
+      .trim()
+      .max(2000, 'That link is too long')
+      .refine((v) => v === '' || /^https?:\/\/\S+$/.test(v), 'Enter a full link starting with https://'),
   })
   .refine((s) => (s.lat === null) === (s.lng === null), { path: ['name'], message: 'This stop has half a map position. Find it on the map again.' })
+
+/** A new, empty stop for the trip form. */
+export const EMPTY_STOP = { name: '', type: 'food', lat: null, lng: null, stopDate: '', notes: '', url: '' } as const
 
 export const tripSchema = z
   .object({
@@ -51,9 +62,20 @@ export const tripSchema = z
     path: ['endDate'],
     message: 'End date cannot be before the start date',
   })
+  .superRefine((t, ctx) => {
+    if (!t.startDate || !t.endDate || t.endDate < t.startDate) return
+    t.stops.forEach((s, i) => {
+      if (s.stopDate && (s.stopDate < t.startDate || s.stopDate > t.endDate)) {
+        ctx.addIssue({ code: 'custom', path: ['stops', i, 'stopDate'], message: 'Pick a day during the trip' })
+      }
+    })
+  })
 
 export type TripFormValues = z.infer<typeof tripSchema>
 export type StopFormValues = TripFormValues['stops'][number]
+
+export const forgotPasswordSchema = z.object({ email: z.email('Enter a valid email address') })
+export type ForgotPasswordValues = z.infer<typeof forgotPasswordSchema>
 
 export const profileSchema = z.object({
   username: z.string().regex(/^[A-Za-z0-9_]{3,30}$/, '3-30 characters: letters, numbers and underscores only'),

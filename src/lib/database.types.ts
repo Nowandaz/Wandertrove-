@@ -1,16 +1,44 @@
-// Matches supabase/migrations/ (0001 to 0005).
+// Matches supabase/migrations/ (0001 to 0008).
 // Once your Supabase project exists, replace this file with the generated version:
 //   npx supabase gen types typescript --project-id <your-ref> > src/lib/database.types.ts
 
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
+
+export type ConnectionStatus = 'pending' | 'accepted'
+
 export type StopType = 'fuel' | 'food' | 'sleep' | 'sight' | 'other'
+
+/** One stop as sent to create_trip / update_trip. */
+export type StopInput = {
+  name: string
+  type: StopType
+  lat?: number | null
+  lng?: number | null
+  stop_date?: string | null
+  notes?: string | null
+  url?: string | null
+}
+
+type StopRow = {
+  id: number
+  trip_id: string
+  position: number
+  name: string
+  type: StopType
+  lat: number | null
+  lng: number | null
+  stop_date: string | null
+  notes: string | null
+  url: string | null
+}
 
 export interface Database {
   public: {
     Tables: {
       profiles: {
-        Row: { id: string; username: string; display_name: string; avatar_url: string | null; created_at: string }
-        Insert: { id: string; username: string; display_name: string; avatar_url?: string | null; created_at?: string }
-        Update: { username?: string; display_name?: string; avatar_url?: string | null }
+        Row: { id: string; username: string; display_name: string; avatar_updated_at: string | null; created_at: string }
+        Insert: { id: string; username: string; display_name: string; avatar_updated_at?: string | null; created_at?: string }
+        Update: { username?: string; display_name?: string; avatar_updated_at?: string | null }
         Relationships: []
       }
       locations: {
@@ -31,6 +59,7 @@ export interface Database {
           is_public: boolean
           created_at: string
           updated_at: string
+          posted_at: string | null
         }
         Insert: {
           user_id?: string
@@ -55,11 +84,70 @@ export interface Database {
         ]
       }
       stop_points: {
-        Row: { id: number; trip_id: string; position: number; name: string; type: StopType; lat: number | null; lng: number | null }
-        Insert: { trip_id: string; position: number; name: string; type: StopType; lat?: number | null; lng?: number | null }
-        Update: { position?: number; name?: string; type?: StopType; lat?: number | null; lng?: number | null }
+        Row: StopRow
+        Insert: {
+          trip_id: string
+          position: number
+          name: string
+          type: StopType
+          lat?: number | null
+          lng?: number | null
+          stop_date?: string | null
+          notes?: string | null
+          url?: string | null
+        }
+        Update: {
+          position?: number
+          name?: string
+          type?: StopType
+          lat?: number | null
+          lng?: number | null
+          stop_date?: string | null
+          notes?: string | null
+          url?: string | null
+        }
         Relationships: [
           { foreignKeyName: 'stop_points_trip_id_fkey'; columns: ['trip_id']; referencedRelation: 'trips'; referencedColumns: ['id'] },
+        ]
+      }
+      trip_shares: {
+        Row: { trip_id: string; token: string; created_at: string }
+        Insert: { trip_id: string }
+        Update: never
+        Relationships: [
+          { foreignKeyName: 'trip_shares_trip_id_fkey'; columns: ['trip_id']; referencedRelation: 'trips'; referencedColumns: ['id'] },
+        ]
+      }
+      trip_likes: {
+        Row: { trip_id: string; user_id: string; created_at: string }
+        Insert: { trip_id: string }
+        Update: never
+        Relationships: [
+          { foreignKeyName: 'trip_likes_trip_id_fkey'; columns: ['trip_id']; referencedRelation: 'trips'; referencedColumns: ['id'] },
+          { foreignKeyName: 'trip_likes_user_id_fkey'; columns: ['user_id']; referencedRelation: 'profiles'; referencedColumns: ['id'] },
+        ]
+      }
+      trip_comments: {
+        Row: { id: number; trip_id: string; user_id: string; body: string; created_at: string }
+        Insert: { trip_id: string; body: string }
+        Update: never
+        Relationships: [
+          { foreignKeyName: 'trip_comments_trip_id_fkey'; columns: ['trip_id']; referencedRelation: 'trips'; referencedColumns: ['id'] },
+          { foreignKeyName: 'trip_comments_user_id_fkey'; columns: ['user_id']; referencedRelation: 'profiles'; referencedColumns: ['id'] },
+        ]
+      }
+      connections: {
+        Row: { id: number; requester_id: string; addressee_id: string; status: ConnectionStatus; created_at: string; responded_at: string | null }
+        Insert: { addressee_id: string }
+        Update: { status?: ConnectionStatus }
+        Relationships: []
+      }
+      messages: {
+        Row: { id: number; sender_id: string; recipient_id: string; body: string; trip_id: string | null; created_at: string; read_at: string | null }
+        Insert: { recipient_id: string; body?: string; trip_id?: string | null }
+        Update: never
+        Relationships: [
+          { foreignKeyName: 'messages_trip_id_fkey'; columns: ['trip_id']; referencedRelation: 'trips'; referencedColumns: ['id'] },
         ]
       }
     }
@@ -73,7 +161,7 @@ export interface Database {
           p_end: string
           p_notes?: string | null
           p_is_public?: boolean
-          p_stops?: { name: string; type: StopType; lat?: number | null; lng?: number | null }[]
+          p_stops?: StopInput[]
         }
         Returns: string
       }
@@ -86,9 +174,71 @@ export interface Database {
           p_end: string
           p_notes?: string | null
           p_is_public?: boolean
-          p_stops?: { name: string; type: StopType; lat?: number | null; lng?: number | null }[]
+          p_stops?: StopInput[]
+          p_expected_updated_at?: string | null
         }
         Returns: undefined
+      }
+      copy_trip: { Args: { p_trip_id: string; p_share_token?: string | null }; Returns: string }
+      get_shared_trip: { Args: { p_token: string }; Returns: Json }
+      delete_account: { Args: never; Returns: undefined }
+      search_public_trips: {
+        Args: {
+          p_query?: string
+          p_sort?: string
+          p_from?: string | null
+          p_to?: string | null
+          p_username?: string | null
+          p_limit?: number
+          p_offset?: number
+          p_connections?: boolean
+        }
+        Returns: {
+          id: string
+          name: string
+          start_date: string
+          end_date: string
+          location_name: string
+          user_id: string
+          username: string
+          display_name: string
+          avatar_updated_at: string | null
+          posted_at: string
+          notes_preview: string | null
+          stop_count: number
+          like_count: number
+          comment_count: number
+          liked_by_me: boolean
+          total_count: number
+        }[]
+      }
+      mark_conversation_read: { Args: { p_other: string }; Returns: undefined }
+      list_conversations: {
+        Args: never
+        Returns: {
+          other_id: string
+          username: string
+          display_name: string
+          avatar_updated_at: string | null
+          last_body: string
+          last_has_trip: boolean
+          last_from_me: boolean
+          last_at: string
+          unread_count: number
+        }[]
+      }
+      list_connections: {
+        Args: never
+        Returns: {
+          id: number
+          other_id: string
+          username: string
+          display_name: string
+          avatar_updated_at: string | null
+          status: ConnectionStatus
+          incoming: boolean
+          created_at: string
+        }[]
       }
     }
     Enums: { [_ in never]: never }

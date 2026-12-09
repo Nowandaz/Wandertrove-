@@ -5,8 +5,8 @@ Plan trips, add stops, see them on a map, and come back to them. React + TypeScr
 ## Setup
 
 1. Create a project at supabase.com.
-2. In its SQL editor, run the files in `supabase/migrations/` in order (0001 to 0005), then the files in `supabase/tests/` (every line should say PASS).
-3. In Authentication settings, decide whether email confirmation is on (the sign-up page handles both).
+2. In its SQL editor, run the files in `supabase/migrations/` in order (0001 to 0008), then the files in `supabase/tests/` (every line should say PASS).
+3. In Authentication settings, decide whether email confirmation is on (the sign-up page handles both). Under Authentication -> URL Configuration, set the Site URL to where the app runs and add `<that address>/reset-password` to the redirect URLs, or password-reset emails will not link back to the app.
 4. `cp .env.example .env` and fill in the project URL and the **public** anon key. Never use the `service_role` key here.
 5. `npm install`, then `npm run dev`.
 6. Regenerate types: `npx supabase gen types typescript --project-id <ref> > src/lib/database.types.ts`
@@ -15,6 +15,21 @@ Plan trips, add stops, see them on a map, and come back to them. React + TypeScr
 
 `npm run dev` · `npm run typecheck` · `npm run lint` · `npm test` (unit and component tests) · `npm run build` · `npm run e2e` (end-to-end)
 
+## What it does
+
+- **Trips**: create, edit, duplicate and delete trips. "My trips" is split into Upcoming and Past, ten per page.
+- **Stops**: each has a name and type, and optionally a day, a note and a link. Reorder by dragging the handle, with the Up/Down buttons, or with the keyboard (focus the handle, Space, arrow keys, Space).
+- **Map**: put a stop on the map by name ("Find on map") or by tapping the map ("Place by hand"). The trip page shows the route and straight-line distances.
+- **Sharing**: make a trip public (listed on Explore), or create a share link that lets anyone with the link view it without it being listed. Turning the link off kills it for good.
+- **Explore (the feed)**: trips people have posted, newest first. Each post shows who posted it, a preview of the notes, and buttons to like, comment, share the link, or send it to a connection. Search by trip name, place or stop name; sort (including "Most liked"); filter by date or to "only people I am connected with". "Post a trip" publishes one of your private trips. Anyone can save a copy of a public trip to their own list.
+- **Comments**: on every posted trip. You can delete your own; a trip's owner can delete any comment on their trip.
+- **Connections and messages**: ask to connect from someone's page (`/u/<username>`); once they accept, the two of you can message each other at `/messages`. A message can carry one of your trips. Sending a *private* trip lets that one person open it (not edit it) until you unsend the message. Either person can end the connection, which stops further messages. New messages are picked up by checking every few seconds while the page is open (no realtime setup needed).
+- **Limits**: 10 comments, 30 messages and 20 connection requests per person per minute, enforced by the database.
+- **Profiles**: every user has a public page at `/u/<username>` listing their public trips.
+- **Account**: sign up, log in, reset a forgotten password by email, change password, upload a picture, delete the account and everything in it.
+- **Offline**: once visited, the app opens without a connection and shows the trips you have already opened. Changes need a connection. On a phone it can be installed to the home screen.
+- **Safe editing**: if a trip is changed in another tab or device while you are editing it, your save is refused with an explanation instead of overwriting the other change.
+
 ## Map
 
 On the trip form, "Find on map" looks a stop up by name with OpenStreetMap's free Nominatim search and saves its position; the trip page then shows the pinned stops on a Leaflet map. No API key is needed. Nominatim's usage policy allows light use only (about one search a second, no search-as-you-type), which is how the app uses it. If the app gets busy, switch `src/lib/geocode.ts` to a paid or self-hosted geocoder.
@@ -22,6 +37,10 @@ On the trip form, "Find on map" looks a stop up by name with OpenStreetMap's fre
 ## Database tests without Docker
 
 `supabase/local_stub.sql` fakes just enough of Supabase for the migrations and SQL tests to run on a plain Postgres. The commands are at the top of that file. `avatars_test.sql` still needs a real local Supabase.
+
+## Offline copies and privacy
+
+Your own trip lists and trip pages are kept in the browser's storage so they can be shown offline. They are wiped when you log out or when a different person logs in. On a shared computer, log out when you are done.
 
 ## Deploying
 
@@ -37,7 +56,7 @@ The Playwright tests in `e2e/` drive a real browser against a real Supabase, so 
 
 Never point `.env.e2e` at your real project: each run creates users and trips.
 
-What they cover: sign-up, login, logout and route guards; creating, reordering, editing and deleting trips; that private trips stay private (including direct API calls as another user); public sharing, Explore search and paging; profile, password and picture upload; the stop map; and a phone-sized smoke test.
+What they cover: sign-up, login, logout and route guards; creating, reordering, editing and deleting trips; that private trips stay private (including direct API calls as another user); public sharing, Explore search and paging; profile, password and picture upload; the stop map; share links, copying, stop details, Upcoming/Past, two-tab editing; password reset pages and account deletion; liking, commenting and posting on Explore; connecting, messaging and sharing a private trip between two people; and a phone-sized smoke test.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs the checks, the SQL security tests and the end-to-end tests on every push and pull request.
 
@@ -50,4 +69,6 @@ GitHub Actions (`.github/workflows/ci.yml`) runs the checks, the SQL security te
 - [x] Phase 4: Explore, public/private toggle, profile (details, avatar, password)
 - [x] Phase 5a: unit, component and end-to-end tests; CI
 - [x] Phase 5b: mobile and accessibility pass, stop map
+- [x] Phase 5c: password reset, hand-placed pins, safe editing, account deletion, stop details, better Explore, public profiles, copy, share links, distances, drag to reorder, Upcoming/Past, offline
+- [x] Phase 5d: social feed (post, like, comment, share), connections, private messages with trip sharing
 - [ ] Phase 6: deploy, production Supabase project
