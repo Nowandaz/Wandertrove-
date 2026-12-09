@@ -43,6 +43,22 @@ describe('route guards', () => {
     renderAt('/login', loggedIn)
     expect(screen.getByText('secret trips')).toBeTruthy()
   })
+  it('sends a logged-in user back to the page they originally asked for', () => {
+    render(
+      <AuthContext.Provider value={loggedIn}>
+        <MemoryRouter initialEntries={[{ pathname: '/login', state: { from: '/profile' } }]}>
+          <Routes>
+            <Route path="/profile" element={<p>profile page</p>} />
+            <Route path="/trips" element={<p>secret trips</p>} />
+            <Route element={<GuestRoute />}>
+              <Route path="/login" element={<p>login form</p>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    )
+    expect(screen.getByText('profile page')).toBeTruthy()
+  })
   it('shows a spinner, and no protected content, while the session is being checked', () => {
     renderAt('/trips', checking)
     expect(screen.getByRole('status')).toBeTruthy()

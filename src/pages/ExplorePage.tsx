@@ -30,7 +30,8 @@ export function ExplorePage() {
 
   const pages = data ? totalPages(data.count) : 1
   // Someone followed a link to a page that no longer exists (trips were removed or made private).
-  const pastTheEnd = !!data && data.trips.length === 0 && data.count > 0
+  // Judged by the page number, not the reported total, which is not reliable when the search matches nothing.
+  const pastTheEnd = !!data && data.trips.length === 0 && page > 1
 
   return (
     <div>

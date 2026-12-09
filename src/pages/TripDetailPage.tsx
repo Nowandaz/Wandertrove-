@@ -21,7 +21,9 @@ export function TripDetailPage() {
   const [confirming, setConfirming] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [toggling, setToggling] = useState(false)
+  // While a change to "Public" is being saved, this holds the new value so the box responds at once.
+  const [pendingPublic, setPendingPublic] = useState<boolean | null>(null)
+  const toggling = pendingPublic !== null
   const cancelButton = useRef<HTMLButtonElement>(null)
   const deleteButton = useRef<HTMLButtonElement>(null)
   const { data: trip, isPending, error: loadError } = useQuery({ queryKey: ['trip', id], queryFn: () => getTrip(id) })
@@ -46,7 +48,7 @@ export function TripDetailPage() {
   const unmapped = trip.stop_points.length - mapStops.length
 
   async function onTogglePublic(next: boolean) {
-    setToggling(true)
+    setPendingPublic(next)
     setError(null)
     try {
       await setTripPublic(id, next)
@@ -56,7 +58,7 @@ export function TripDetailPage() {
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not change visibility')
     } finally {
-      setToggling(false)
+      setPendingPublic(null)
     }
   }
 
@@ -134,7 +136,7 @@ export function TripDetailPage() {
 
       {isOwner && (
         <label className="mt-6 flex min-h-11 items-center gap-2 text-sm">
-          <input type="checkbox" className="size-4" checked={trip.is_public} disabled={toggling} onChange={(e) => onTogglePublic(e.target.checked)} />
+          <input type="checkbox" className="size-4" checked={pendingPublic ?? trip.is_public} disabled={toggling} onChange={(e) => onTogglePublic(e.target.checked)} />
           Public (visible to everyone on Explore)
         </label>
       )}
